@@ -319,21 +319,39 @@ public enum RasterImport {
         let exifIFD = ifd0 + 2 + 12 + 4
         let dataStart = exifIFD + 2 + 12 * entries.count + 4
         var tiff: Bytes = Bytes("MM".utf8) + [0, 42] + bigEndianBytes(ifd0, count: 4)
-        tiff += bigEndianBytes(1, count: 2) + bigEndianBytes(0x8769, count: 2) + bigEndianBytes(4, count: 2)
-            + bigEndianBytes(1, count: 4) + bigEndianBytes(exifIFD, count: 4) + [0, 0, 0, 0]
+
+        let exifPointerEntry: Bytes =
+            bigEndianBytes(1, count: 2)
+            + bigEndianBytes(0x8769, count: 2)
+            + bigEndianBytes(4, count: 2)
+            + bigEndianBytes(1, count: 4)
+            + bigEndianBytes(exifIFD, count: 4)
+        tiff += exifPointerEntry + [0, 0, 0, 0]
+
         var table: Bytes = []
         var area: Bytes = []
         for entry in entries {
-            table += bigEndianBytes(entry.tag, count: 2) + bigEndianBytes(entry.type, count: 2)
-                + bigEndianBytes(entry.count, count: 4)
+            var directoryEntry: Bytes = []
+            directoryEntry += bigEndianBytes(entry.tag, count: 2)
+            directoryEntry += bigEndianBytes(entry.type, count: 2)
+            directoryEntry += bigEndianBytes(entry.count, count: 4)
+
             if entry.value.count <= 4 {
-                table += entry.value + Bytes(repeating: 0, count: 4 - entry.value.count)
+                directoryEntry += entry.value
+                directoryEntry += Bytes(repeating: 0, count: 4 - entry.value.count)
             } else {
-                table += bigEndianBytes(dataStart + area.count, count: 4)
-                area += entry.value + (entry.value.count % 2 == 1 ? [0] : [])
+                directoryEntry += bigEndianBytes(dataStart + area.count, count: 4)
+                area += entry.value
+                if entry.value.count % 2 == 1 {
+                    area += [0]
+                }
             }
+            table += directoryEntry
         }
-        tiff += bigEndianBytes(entries.count, count: 2) + table + [0, 0, 0, 0] + area
+
+        let entryCountBytes = bigEndianBytes(entries.count, count: 2)
+        let ifdTerminator: Bytes = [0, 0, 0, 0]
+        tiff += entryCountBytes + table + ifdTerminator + area
         return [0, 0, 0, 6] + Bytes("Exif".utf8) + [0, 0] + tiff
     }
 
