@@ -1339,14 +1339,14 @@ struct PhotoToolboxView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Iris 专业调色") {
+                Section("Iris 原生调色") {
                     NavigationLink {
-                        IrisPaletteView()
+                        NativeIrisEditorView()
                     } label: {
-                        Label("打开 Iris 完整调色编辑器", systemImage: "paintpalette")
+                        Label("打开原生调色工作台", systemImage: "paintpalette")
                             .font(.subheadline.weight(.semibold))
                     }
-                    Text("已内置 Iris 调色盘网页引擎，可直接选图、调色、使用滤镜与导出；导出的图片会写入系统相册。")
+                    Text("使用 SwiftUI 与 Core Image 在本地完成滤镜、曝光、对比、饱和、色温和锐度调节，成品直接保存到系统相册。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

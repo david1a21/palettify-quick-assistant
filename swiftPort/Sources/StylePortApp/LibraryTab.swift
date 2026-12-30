@@ -198,7 +198,7 @@ struct QuickStartTab: View {
         }
         .fullScreenCover(isPresented: $showIris) {
             NavigationStack {
-                IrisPaletteView()
+                NativeIrisEditorView()
             }
         }
         .alert("提示", isPresented: Binding(
@@ -297,7 +297,7 @@ struct QuickStartTab: View {
                         Text("Iris 调色盘完整版")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
-                        Text("500 款滤镜、专业调色、导出与照片工具")
+                        Text("原生滤镜、精细调节、对比与高清导出")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.66))
                             .lineLimit(1)

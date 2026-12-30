@@ -49,9 +49,6 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/en.lproj
       - path: Resources/zh-Hans.lproj
-      - path: Resources/IrisWeb
-        type: folder
-        buildPhase: resources
     dependencies:
       - target: StylePortCore
         embed: true
