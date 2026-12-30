@@ -2474,6 +2474,7 @@ extension IrisExportBridge: WKScriptMessageHandler {
 final class IrisOpenPanelCoordinator: NSObject, WKUIDelegate, PHPickerViewControllerDelegate {
     private var panelCompletion: (([URL]?) -> Void)?
 
+    @available(iOS 18.4, *)
     func webView(
         _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
