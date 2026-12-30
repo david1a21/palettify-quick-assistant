@@ -454,13 +454,80 @@ struct PhotoConvertOptions: Sendable {
             }
         }
 
+        enum TimeSource: String, CaseIterable, Identifiable, Hashable, Sendable {
+            case captureDate
+            case processingDate
+
+            var id: String { rawValue }
+            var displayName: String {
+                switch self {
+                case .captureDate: return "原片拍摄时间"
+                case .processingDate: return "当前处理时间"
+                }
+            }
+        }
+
+        enum DateFormat: String, CaseIterable, Identifiable, Hashable, Sendable {
+            case dateTime
+            case date
+            case time
+            case chinese
+            case custom
+
+            var id: String { rawValue }
+            var displayName: String {
+                switch self {
+                case .dateTime: return "2026-12-30 18:42"
+                case .date: return "2026-12-30"
+                case .time: return "18:42"
+                case .chinese: return "2026年12月30日 18:42"
+                case .custom: return "自定义格式"
+                }
+            }
+
+            var pattern: String? {
+                switch self {
+                case .dateTime: return "yyyy-MM-dd HH:mm"
+                case .date: return "yyyy-MM-dd"
+                case .time: return "HH:mm"
+                case .chinese: return "yyyy年MM月dd日 HH:mm"
+                case .custom: return nil
+                }
+            }
+        }
+
         var enabled = false
         var text = ""
+        var includeTime = false
+        var timeSource: TimeSource = .captureDate
+        var dateFormat: DateFormat = .dateTime
+        var customDateFormat = "yyyy-MM-dd HH:mm"
         var position: Position = .bottomRight
         /// Font size as a fraction of the output image width.
         var fontSizeRatio: Double = 0.045
         var opacity: Double = 0.86
         var ink: Ink = .white
+
+        func timeText(captureDate: Date?, processingDate: Date) -> String? {
+            guard includeTime else { return nil }
+            let date = timeSource == .captureDate ? (captureDate ?? processingDate) : processingDate
+            let pattern = dateFormat.pattern ?? customDateFormat
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.timeZone = .current
+            formatter.dateFormat = pattern.isEmpty ? "yyyy-MM-dd HH:mm" : pattern
+            return formatter.string(from: date)
+        }
+
+        func displayText(captureDate: Date?, processingDate: Date) -> String? {
+            let caption = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let time = timeText(captureDate: captureDate, processingDate: processingDate)
+            let lines = [caption, time].compactMap { value -> String? in
+                guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                return value
+            }
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
     }
 
     var format: Format = .jpeg
@@ -483,7 +550,12 @@ enum PhotoConverter {
         }
     }
 
-    static func convert(_ data: Data, options: PhotoConvertOptions) throws -> Data {
+    static func convert(
+        _ data: Data,
+        options: PhotoConvertOptions,
+        captureDate: Date? = nil,
+        processingDate: Date = Date()
+    ) throws -> Data {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw ConversionError.decode
         }
@@ -506,10 +578,13 @@ enum PhotoConverter {
             throw ConversionError.decode
         }
 
-        let trimmedWatermark = options.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if options.watermark.enabled, !trimmedWatermark.isEmpty {
+        if options.watermark.enabled,
+           let watermarkText = options.watermark.displayText(
+               captureDate: captureDate,
+               processingDate: processingDate
+           ) {
             image = try renderWatermark(
-                trimmedWatermark,
+                watermarkText,
                 on: image,
                 settings: options.watermark,
                 fillOpaqueBackground: options.format != .png
@@ -552,6 +627,7 @@ enum PhotoConverter {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byTruncatingTail
         paragraphStyle.alignment = .left
+        paragraphStyle.lineSpacing = fontSize * 0.16
 
         let shadow = NSShadow()
         shadow.shadowColor = UIColor.black.withAlphaComponent(0.38)
@@ -572,7 +648,7 @@ enum PhotoConverter {
         ]
 
         let maxTextWidth = max(1, width - margin * 2)
-        let maxTextHeight = fontSize * 2.4
+        let maxTextHeight = fontSize * 4.8
         let measured = text.boundingRect(
             with: CGSize(width: maxTextWidth, height: maxTextHeight),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
@@ -753,6 +829,7 @@ final class PhotoConvertModel: ObservableObject {
             try await service.requireReadWriteAccess()
             let directory = try TemporaryFiles.newDirectory()
             let conversionOptions = options
+            let processingDate = Date()
 
             struct PreparedFile {
                 let url: URL
@@ -764,12 +841,22 @@ final class PhotoConvertModel: ObservableObject {
             for (index, asset) in assets.enumerated() {
                 let loaded = try await service.loadPhotoData(asset)
                 let sourceData = loaded.data
+                let captureDate = asset.creationDate
                 let converted = try await Task.detached(priority: .userInitiated) {
-                    try PhotoConverter.convert(sourceData, options: conversionOptions)
+                    try PhotoConverter.convert(
+                        sourceData,
+                        options: conversionOptions,
+                        captureDate: captureDate,
+                        processingDate: processingDate
+                    )
                 }.value
 
-                let watermarked = conversionOptions.watermark.enabled
-                    && !conversionOptions.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let watermarkSettings = conversionOptions.watermark
+                let watermarked = watermarkSettings.enabled
+                    && watermarkSettings.displayText(
+                        captureDate: captureDate,
+                        processingDate: processingDate
+                    ) != nil
                 let filename = PhotoConverter.outputFilename(
                     original: loaded.filename,
                     index: index,
@@ -893,11 +980,35 @@ struct PhotoToolboxView: View {
                 }
 
                 Section {
-                    Toggle("添加文字水印", isOn: $model.options.watermark.enabled)
+                    Toggle("启用水印（署名 / 时间）", isOn: $model.options.watermark.enabled)
                     if model.options.watermark.enabled {
-                        TextField("水印文字，例如 @你的名字", text: $model.options.watermark.text)
+                        TextField("署名文字，例如 @你的名字", text: $model.options.watermark.text)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+
+                        Toggle("添加时间水印", isOn: $model.options.watermark.includeTime)
+                        if model.options.watermark.includeTime {
+                            Picker("时间来源", selection: $model.options.watermark.timeSource) {
+                                ForEach(PhotoConvertOptions.Watermark.TimeSource.allCases) { source in
+                                    Text(source.displayName).tag(source)
+                                }
+                            }
+                            Picker("时间格式", selection: $model.options.watermark.dateFormat) {
+                                ForEach(PhotoConvertOptions.Watermark.DateFormat.allCases) { format in
+                                    Text(format.displayName).tag(format)
+                                }
+                            }
+                            if model.options.watermark.dateFormat == .custom {
+                                TextField("自定义格式，例如 yyyy/MM/dd HH:mm", text: $model.options.watermark.customDateFormat)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            }
+                            if let preview = model.options.watermark.displayText(captureDate: nil, processingDate: Date()) {
+                                Text("预览：\(preview.replacingOccurrences(of: "\n", with: " / "))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
 
                         Picker("位置", selection: $model.options.watermark.position) {
                             ForEach(PhotoConvertOptions.Watermark.Position.allCases) { position in
@@ -926,7 +1037,7 @@ struct PhotoToolboxView: View {
                 } header: {
                     Text("批量水印")
                 } footer: {
-                    Text("水印会直接绘制到导出的图片中，适合署名和社交平台发布；不会修改原始照片。")
+                    Text("署名和时间会直接绘制到导出的图片中；时间优先读取照片原始拍摄时间，读不到时回退为当前时间。不会修改原始照片。")
                 }
 
                 Section {
