@@ -2378,12 +2378,12 @@ final class IrisExportBridge: NSObject, ObservableObject {
         writers[rawName] = try? IrisFileWriter(url: url, mime: mime)
     }
 
-    private func chunk(name: String, base64: String) {
+    private func appendChunk(name: String, base64: String) {
         guard let data = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters]) else { return }
         writers[name]?.write(data)
     }
 
-    private func end(name: String) {
+    private func finish(name: String) {
         guard let writer = writers.removeValue(forKey: name) else { return }
         writer.close()
         saveOrShare(url: writer.url, mime: writer.mime)
@@ -2458,13 +2458,13 @@ extension IrisExportBridge: WKScriptMessageHandler {
         let op = body["op"] as? String ?? ""
         let name = body["name"] as? String ?? "Iris-\(Int(Date().timeIntervalSince1970)).png"
         let mime = body["mime"] as? String ?? "application/octet-stream"
-        let chunk = body["b64"] as? String ?? ""
+        let base64 = body["b64"] as? String ?? ""
 
         Task { @MainActor in
             switch op {
             case "begin": begin(name: name, mime: mime)
-            case "chunk": chunk(name: name, base64: chunk)
-            case "end": end(name: name)
+            case "chunk": appendChunk(name: name, base64: base64)
+            case "end": finish(name: name)
             default: break
             }
         }
