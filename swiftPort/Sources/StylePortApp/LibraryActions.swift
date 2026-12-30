@@ -409,9 +409,65 @@ struct PhotoConvertOptions: Sendable {
         }
     }
 
+    struct Watermark: Sendable, Hashable {
+        enum Position: String, CaseIterable, Identifiable, Hashable, Sendable {
+            case topLeft, topCenter, topRight
+            case middleLeft, center, middleRight
+            case bottomLeft, bottomCenter, bottomRight
+
+            var id: String { rawValue }
+            var displayName: String {
+                switch self {
+                case .topLeft: return "左上"
+                case .topCenter: return "顶部居中"
+                case .topRight: return "右上"
+                case .middleLeft: return "左侧居中"
+                case .center: return "正中间"
+                case .middleRight: return "右侧居中"
+                case .bottomLeft: return "左下"
+                case .bottomCenter: return "底部居中"
+                case .bottomRight: return "右下"
+                }
+            }
+        }
+
+        enum Ink: String, CaseIterable, Identifiable, Hashable, Sendable {
+            case white, black, blue
+
+            var id: String { rawValue }
+            var displayName: String {
+                switch self {
+                case .white: return "白色"
+                case .black: return "黑色"
+                case .blue: return "蓝色"
+                }
+            }
+
+            var red: CGFloat {
+                switch self { case .white: return 1; case .black: return 0; case .blue: return 0.22 }
+            }
+            var green: CGFloat {
+                switch self { case .white: return 1; case .black: return 0; case .blue: return 0.55 }
+            }
+            var blue: CGFloat {
+                switch self { case .white: return 1; case .black: return 0; case .blue: return 1 }
+            }
+        }
+
+        var enabled = false
+        var text = ""
+        var position: Position = .bottomRight
+        /// Font size as a fraction of the output image width.
+        var fontSizeRatio: Double = 0.045
+        var opacity: Double = 0.86
+        var ink: Ink = .white
+    }
+
     var format: Format = .jpeg
     var quality: Double = 0.9
     var resize: Resize = .original
+    var watermark = Watermark()
+    var stripLocation = false
 }
 
 enum PhotoConverter {
@@ -432,23 +488,33 @@ enum PhotoConverter {
             throw ConversionError.decode
         }
 
-        let image: CGImage?
-        if let maxEdge = options.resize.maxPixelSize {
-            let thumbnailOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxEdge,
-                kCGImageSourceShouldCache: false
-            ]
-            image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
-        } else {
-            image = CGImageSourceCreateImageAtIndex(source, 0, [
-                kCGImageSourceShouldCache: false,
-                kCGImageSourceCreateThumbnailWithTransform: true
-            ] as CFDictionary)
+        let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let sourceWidth = (sourceProperties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let sourceHeight = (sourceProperties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        let originalMaxEdge = max(sourceWidth, sourceHeight)
+
+        // Always ask ImageIO to apply EXIF orientation. When no resize is requested, use the
+        // original long edge so the thumbnail path does not accidentally downsample.
+        let maxEdge = options.resize.maxPixelSize ?? (originalMaxEdge > 0 ? originalMaxEdge : 12_000)
+        let thumbnailOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+            kCGImageSourceShouldCache: false
+        ]
+        guard var image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) else {
+            throw ConversionError.decode
         }
 
-        guard let image else { throw ConversionError.decode }
+        let trimmedWatermark = options.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if options.watermark.enabled, !trimmedWatermark.isEmpty {
+            image = try renderWatermark(
+                trimmedWatermark,
+                on: image,
+                settings: options.watermark,
+                fillOpaqueBackground: options.format != .png
+            )
+        }
 
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
@@ -460,8 +526,8 @@ enum PhotoConverter {
             throw ConversionError.encode
         }
 
-        // The thumbnail is already orientation-transformed. PhotoKit restores the original
-        // capture date/location when the converted copy is saved.
+        // The image has already been orientation-transformed. Capture date/location are restored
+        // through PhotoKit when the converted copy is saved.
         var properties: [CFString: Any] = [kCGImagePropertyOrientation: 1]
         if options.format.isLossy {
             properties[kCGImageDestinationLossyCompressionQuality] = options.quality
@@ -471,10 +537,102 @@ enum PhotoConverter {
         return output as Data
     }
 
-    static func outputFilename(original: String, index: Int, format: PhotoConvertOptions.Format) -> String {
+    private static func renderWatermark(
+        _ text: String,
+        on image: CGImage,
+        settings: PhotoConvertOptions.Watermark,
+        fillOpaqueBackground: Bool
+    ) throws -> CGImage {
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        let imageRect = CGRect(x: 0, y: 0, width: width, height: height)
+        let margin = max(width * 0.035, 18)
+        let fontSize = max(16, width * CGFloat(settings.fontSizeRatio))
+
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineBreakMode = .byTruncatingTail
+        paragraphStyle.alignment = .left
+
+        let shadow = NSShadow()
+        shadow.shadowColor = UIColor.black.withAlphaComponent(0.38)
+        shadow.shadowBlurRadius = max(2, fontSize * 0.10)
+        shadow.shadowOffset = CGSize(width: 0, height: max(1, fontSize * 0.045))
+
+        let color = UIColor(
+            red: settings.ink.red,
+            green: settings.ink.green,
+            blue: settings.ink.blue,
+            alpha: CGFloat(settings.opacity)
+        )
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+            .foregroundColor: color,
+            .paragraphStyle: paragraphStyle,
+            .shadow: shadow
+        ]
+
+        let maxTextWidth = max(1, width - margin * 2)
+        let maxTextHeight = fontSize * 2.4
+        let measured = text.boundingRect(
+            with: CGSize(width: maxTextWidth, height: maxTextHeight),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+            attributes: attributes,
+            context: nil
+        ).size
+        let textWidth = min(ceil(measured.width), maxTextWidth)
+        let textHeight = min(ceil(measured.height), maxTextHeight)
+
+        let x: CGFloat
+        let y: CGFloat
+        switch settings.position {
+        case .topLeft, .middleLeft, .bottomLeft:
+            x = margin
+        case .topCenter, .center, .bottomCenter:
+            x = (width - textWidth) / 2
+        case .topRight, .middleRight, .bottomRight:
+            x = width - textWidth - margin
+        }
+
+        switch settings.position {
+        case .topLeft, .topCenter, .topRight:
+            y = margin
+        case .middleLeft, .center, .middleRight:
+            y = (height - textHeight) / 2
+        case .bottomLeft, .bottomCenter, .bottomRight:
+            y = height - textHeight - margin
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = fillOpaqueBackground
+        let renderer = UIGraphicsImageRenderer(size: imageRect.size, format: format)
+        let rendered = renderer.image { context in
+            if fillOpaqueBackground {
+                UIColor.white.setFill()
+                context.fill(imageRect)
+            }
+            UIImage(cgImage: image).draw(in: imageRect)
+            text.draw(
+                with: CGRect(x: x, y: y, width: textWidth, height: textHeight),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                attributes: attributes,
+                context: nil
+            )
+        }
+        guard let result = rendered.cgImage else { throw ConversionError.encode }
+        return result
+    }
+
+    static func outputFilename(
+        original: String,
+        index: Int,
+        format: PhotoConvertOptions.Format,
+        watermarked: Bool
+    ) -> String {
         let base = (original as NSString).deletingPathExtension
         let cleaned = base.isEmpty ? "Photo" : base
-        return String(format: "%03d-%@_converted.%@", index + 1, cleaned, format.pathExtension)
+        let suffix = watermarked ? "watermarked" : "converted"
+        return String(format: "%03d-%@_%@.%@", index + 1, cleaned, suffix, format.pathExtension)
     }
 }
 
@@ -610,10 +768,13 @@ final class PhotoConvertModel: ObservableObject {
                     try PhotoConverter.convert(sourceData, options: conversionOptions)
                 }.value
 
+                let watermarked = conversionOptions.watermark.enabled
+                    && !conversionOptions.watermark.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 let filename = PhotoConverter.outputFilename(
                     original: loaded.filename,
                     index: index,
-                    format: conversionOptions.format
+                    format: conversionOptions.format,
+                    watermarked: watermarked
                 )
                 let url = directory.appendingPathComponent(filename)
                 try converted.write(to: url, options: .atomic)
@@ -629,7 +790,9 @@ final class PhotoConvertModel: ObservableObject {
                     creationOptions.uniformTypeIdentifier = conversionOptions.format.typeIdentifier
                     request.addResource(with: .photo, fileURL: item.url, options: creationOptions)
                     request.creationDate = item.asset.creationDate
-                    request.location = item.asset.location
+                    if !conversionOptions.stripLocation {
+                        request.location = item.asset.location
+                    }
                 }
             }
 
@@ -722,10 +885,48 @@ struct PhotoToolboxView: View {
                             Text(size.displayName).tag(size)
                         }
                     }
+                    Toggle("不写入位置信息", isOn: $model.options.stripLocation)
                 } header: {
                     Text("输出格式")
                 } footer: {
-                    Text("缩放和编码在本机完成；转换副本保留拍摄时间与位置，但不会携带摄影风格 MakerNote。需要调色盘的照片请继续使用首页“生成风格副本”。")
+                    Text("缩放、编码和水印均在本机完成；默认保留拍摄时间与位置，开启“不写入位置信息”后不会把原相册位置带到新副本。转换副本不会携带摄影风格 MakerNote，需要调色盘的照片请使用首页“生成风格副本”。")
+                }
+
+                Section {
+                    Toggle("添加文字水印", isOn: $model.options.watermark.enabled)
+                    if model.options.watermark.enabled {
+                        TextField("水印文字，例如 @你的名字", text: $model.options.watermark.text)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+
+                        Picker("位置", selection: $model.options.watermark.position) {
+                            ForEach(PhotoConvertOptions.Watermark.Position.allCases) { position in
+                                Text(position.displayName).tag(position)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("字号 \(model.options.watermark.fontSizeRatio * 100, specifier: "%.1f")% 图宽")
+                                .font(.subheadline)
+                            Slider(value: $model.options.watermark.fontSizeRatio, in: 0.02...0.08, step: 0.005)
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("不透明度 \(Int(model.options.watermark.opacity * 100))%")
+                                .font(.subheadline)
+                            Slider(value: $model.options.watermark.opacity, in: 0.2...1.0, step: 0.01)
+                        }
+
+                        Picker("颜色", selection: $model.options.watermark.ink) {
+                            ForEach(PhotoConvertOptions.Watermark.Ink.allCases) { ink in
+                                Text(ink.displayName).tag(ink)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("批量水印")
+                } footer: {
+                    Text("水印会直接绘制到导出的图片中，适合署名和社交平台发布；不会修改原始照片。")
                 }
 
                 Section {
