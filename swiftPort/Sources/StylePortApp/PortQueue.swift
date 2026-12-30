@@ -146,8 +146,10 @@ final class PortQueue: ObservableObject {
     }
 
     /// Port library photos. Replace mode comes from Settings at the time of the call.
-    func port(_ assets: [PHAsset]) {
-        guard !assets.isEmpty else { return }
+    /// Returns the created job IDs so a focused flow can observe only its own batch.
+    @discardableResult
+    func port(_ assets: [PHAsset]) -> [UUID] {
+        guard !assets.isEmpty else { return [] }
         let newJobs = assets.map {
             PortJob(
                 assetIdentifier: $0.localIdentifier,
@@ -160,6 +162,7 @@ final class PortQueue: ObservableObject {
             replace: AppSettings.replaceOriginals,
             jobIDs: newJobs.map(\.id)
         ))
+        return newJobs.map(\.id)
     }
 
     /// A HEIC chosen in Files, with the video of the same name when one was chosen too.

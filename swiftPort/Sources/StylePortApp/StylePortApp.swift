@@ -45,13 +45,13 @@ extension EnvironmentValues {
 }
 
 enum AppTab: Int, CaseIterable {
-    case library, albums, backups, me
+    case quick, library, albums, backups, me
 }
 
 struct RootView: View {
     @EnvironmentObject private var queue: PortQueue
     @State private var showingActivity = false
-    @State private var tab = AppTab.library
+    @State private var tab = AppTab.quick
 
     /// "Me" sits apart from the other tabs, at the bottom right, on iOS 26 (the search role is
     /// the system's detached trailing tab); earlier systems show it as a normal tab.
@@ -59,6 +59,7 @@ struct RootView: View {
     private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $tab) {
+                Tab("一键", systemImage: "wand.and.stars", value: AppTab.quick) { QuickStartTab() }
                 Tab("Library", systemImage: "photo.on.rectangle", value: AppTab.library) { LibraryTab() }
                 Tab("Albums", systemImage: "rectangle.stack", value: AppTab.albums) { AlbumsTab() }
                 Tab("Backup Bin", systemImage: "archivebox", value: AppTab.backups) { BackupBinTab() }
@@ -66,6 +67,9 @@ struct RootView: View {
             }
         } else {
             TabView(selection: $tab) {
+                QuickStartTab()
+                    .tabItem { Label("一键", systemImage: "wand.and.stars") }
+                    .tag(AppTab.quick)
                 LibraryTab()
                     .tabItem { Label("Library", systemImage: "photo.on.rectangle") }
                     .tag(AppTab.library)
