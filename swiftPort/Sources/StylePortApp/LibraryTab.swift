@@ -274,13 +274,59 @@ struct QuickStartTab: View {
             Button {
                 showIris = true
             } label: {
-                HStack {
-                    Label("Iris 调色盘完整版", systemImage: "paintpalette.fill")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.43, green: 0.55, blue: 1.0),
+                                        Color(red: 0.62, green: 0.39, blue: 0.95)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "paintpalette.fill")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Iris 调色盘完整版")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                        Text("500 款滤镜、专业调色、导出与照片工具")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.66))
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.15, green: 0.19, blue: 0.32),
+                                    Color(red: 0.075, green: 0.09, blue: 0.16)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .stroke(.white.opacity(0.09), lineWidth: 1)
                 }
             }
             .buttonStyle(.plain)

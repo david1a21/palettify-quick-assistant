@@ -2319,6 +2319,45 @@ final class IrisLocalServer {
     }
 }
 
+@MainActor
+enum IrisSystemPresenter {
+    static func topViewController(
+        from controller: UIViewController? = nil
+    ) -> UIViewController? {
+        let root = controller
+            ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap { $0.windows }
+                .first(where: \.isKeyWindow)?
+                .rootViewController
+        if let navigation = root as? UINavigationController {
+            return topViewController(from: navigation.visibleViewController)
+        }
+        if let tab = root as? UITabBarController {
+            return topViewController(from: tab.selectedViewController)
+        }
+        if let presented = root?.presentedViewController {
+            return topViewController(from: presented)
+        }
+        return root
+    }
+
+    static func share(_ urls: [URL]) {
+        guard let controller = topViewController(), !urls.isEmpty else { return }
+        let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(
+                x: controller.view.bounds.midX,
+                y: controller.view.bounds.maxY - 44,
+                width: 0,
+                height: 0
+            )
+        }
+        controller.present(sheet, animated: true)
+    }
+}
+
 private final class IrisFileWriter {
     let url: URL
     let handle: FileHandle
@@ -2345,6 +2384,7 @@ final class IrisExportBridge: NSObject, ObservableObject {
     @Published var toast: String?
     @Published private(set) var savedCount = 0
     @Published private(set) var outputURLs: [URL] = []
+    var onClose: (() -> Void)?
 
     private let server: IrisLocalServer?
     private var writers: [String: IrisFileWriter] = [:]
@@ -2396,15 +2436,17 @@ final class IrisExportBridge: NSObject, ObservableObject {
 
         guard imageExtensions.contains(ext) || videoExtensions.contains(ext) else {
             outputURLs = [url]
-            show("已导出文件，可点击分享保存")
+            show("文件已生成，正在打开系统分享")
+            IrisSystemPresenter.share([url])
             return
         }
 
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             DispatchQueue.main.async {
                 guard status == .authorized || status == .limited else {
-                    self.show("没有相册写入权限，已保留导出文件")
+                    self.show("没有相册写入权限，已打开系统分享")
                     self.outputURLs = [url]
+                    IrisSystemPresenter.share([url])
                     return
                 }
 
@@ -2425,9 +2467,11 @@ final class IrisExportBridge: NSObject, ObservableObject {
                         if success {
                             self.savedCount += 1
                             self.show("已保存 \(self.savedCount) 个 Iris 导出文件")
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
                         } else {
                             self.outputURLs = [url]
-                            self.show("保存到相册失败，可分享文件：\(error?.localizedDescription ?? "未知错误")")
+                            self.show("保存相册失败，已打开系统分享")
+                            IrisSystemPresenter.share([url])
                         }
                     }
                 }
@@ -2456,6 +2500,10 @@ extension IrisExportBridge: WKScriptMessageHandler {
     ) {
         guard message.name == "palettifyExport", let body = message.body as? [String: Any] else { return }
         let op = body["op"] as? String ?? ""
+        if op == "close" {
+            Task { @MainActor in self.onClose?() }
+            return
+        }
         let name = body["name"] as? String ?? "Iris-\(Int(Date().timeIntervalSince1970)).png"
         let mime = body["mime"] as? String ?? "application/octet-stream"
         let base64 = body["b64"] as? String ?? ""
@@ -2607,6 +2655,8 @@ struct IrisWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.uiDelegate = context.coordinator
         webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.contentInset = .zero
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1)
         if let url = bridge.entryURL {
@@ -2627,6 +2677,30 @@ struct IrisWebView: UIViewRepresentable {
       window.__palettifyIrisBridge = true;
       var H = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.palettifyExport;
       if (!H) return;
+
+      var hostStyle = document.createElement('style');
+      hostStyle.textContent = [
+        'html,body{background:#080b11!important;}',
+        '#app{height:100dvh!important;}',
+        '@media(max-width:899px){',
+        '  html[data-ui="nova"] .topbar{margin-top:calc(10px + env(safe-area-inset-top,0px))!important;}',
+        '  html[data-bar="edge"]:not([data-ui="focus"]) .topbar{padding-top:calc(10px + env(safe-area-inset-top,0px))!important;}',
+        '}',
+        'html[data-ui="focus"] .focus-bar{',
+        '  padding-top:env(safe-area-inset-top,0px)!important;',
+        '  height:calc(var(--focus-bar-h,56px) + env(safe-area-inset-top,0px))!important;',
+        '  flex-basis:calc(var(--focus-bar-h,56px) + env(safe-area-inset-top,0px))!important;',
+        '}',
+        'html[data-ui="focus"] .tb-menu,',
+        'html[data-ui="focus"] .export-menu{top:calc(var(--focus-bar-h,56px) + env(safe-area-inset-top,0px) + 8px)!important;}',
+        'html:not([data-ui="focus"]):not([data-ui="nova"]) .dock{padding-bottom:env(safe-area-inset-bottom,0px);}',
+        '@media(max-width:899px){',
+        '  html[data-ui="nova"]:not([data-ui="focus"]) .dock{margin-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;}',
+        '}',
+        '.palettify-native-close{flex:0 0 auto!important;font-weight:700!important;color:var(--accent)!important;}',
+        '#palettifyNativeCloseFocus{width:auto!important;padding:0 12px!important;font-size:12px!important;font-weight:700!important;}'
+      ].join('\n');
+      (document.head || document.documentElement).appendChild(hostStyle);
 
       var hasGesture = false;
       ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function (type) {
@@ -2713,6 +2787,57 @@ struct IrisWebView: UIViewRepresentable {
         if (intercept(this)) return;
         return originalClick.apply(this, arguments);
       };
+
+      function bindNativeClose(button) {
+        button.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          send({ op: 'close' });
+        });
+      }
+
+      function installNativeClose() {
+        var installed = true;
+
+        if (!document.getElementById('palettifyNativeClose')) {
+          var bar = document.querySelector('.topbar > .tb-side.left');
+          if (bar) {
+            var button = document.createElement('button');
+            button.id = 'palettifyNativeClose';
+            button.type = 'button';
+            button.className = 'tbtn palettify-native-close';
+            button.textContent = '完成';
+            button.setAttribute('aria-label', '关闭 Iris 调色盘');
+            bindNativeClose(button);
+            bar.insertBefore(button, bar.firstChild);
+          } else {
+            installed = false;
+          }
+        }
+
+        if (!document.getElementById('palettifyNativeCloseFocus')) {
+          var focusBar = document.getElementById('focusBar');
+          if (focusBar) {
+            var focusButton = document.createElement('button');
+            focusButton.id = 'palettifyNativeCloseFocus';
+            focusButton.type = 'button';
+            focusButton.className = 'fb-btn';
+            focusButton.textContent = '完成';
+            focusButton.setAttribute('aria-label', '关闭 Iris 调色盘');
+            bindNativeClose(focusButton);
+            focusBar.insertBefore(focusButton, focusBar.firstChild);
+          }
+        }
+
+        return installed;
+      }
+
+      if (!installNativeClose()) {
+        var closeObserver = new MutationObserver(function () {
+          if (installNativeClose()) closeObserver.disconnect();
+        });
+        closeObserver.observe(document.documentElement, { childList: true, subtree: true });
+      }
     })();
     """#
 }
@@ -2725,7 +2850,7 @@ struct IrisPaletteView: View {
         ZStack(alignment: .top) {
             if bridge.entryURL != nil {
                 IrisWebView(bridge: bridge)
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(.container, edges: [.top, .bottom])
             } else {
                 ContentUnavailableView(
                     "Iris 资源缺失",
@@ -2736,29 +2861,24 @@ struct IrisPaletteView: View {
 
             if let toast = bridge.toast {
                 Text(toast)
-                    .font(.footnote.weight(.medium))
+                    .font(.footnote.weight(.semibold))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.72), in: Capsule())
+                    .overlay {
+                        Capsule().stroke(.white.opacity(0.12), lineWidth: 1)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.top, 62)
+                    .allowsHitTesting(false)
             }
         }
-        .navigationTitle("Iris 调色盘")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("关闭") { dismiss() }
-            }
-            if !bridge.outputURLs.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    ShareLink(items: bridge.outputURLs) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                }
-            }
+        .navigationBarHidden(true)
+        .onAppear {
+            bridge.onClose = { dismiss() }
         }
         .task(id: bridge.toast) {
             guard bridge.toast != nil else { return }
