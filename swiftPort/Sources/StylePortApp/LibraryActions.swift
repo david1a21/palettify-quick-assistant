@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import ImageIO
 import MapKit
@@ -356,8 +357,8 @@ struct LocationActionSheet: View {
 
 // MARK: - Format conversion toolbox
 
-struct PhotoConvertOptions: Sendable {
-    enum Format: String, CaseIterable, Identifiable, Hashable, Sendable {
+struct PhotoConvertOptions: Sendable, Codable {
+    enum Format: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
         case jpeg
         case heic
         case png
@@ -387,7 +388,7 @@ struct PhotoConvertOptions: Sendable {
         var isLossy: Bool { self != .png }
     }
 
-    enum Resize: String, CaseIterable, Identifiable, Hashable, Sendable {
+    enum Resize: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
         case original
         case max4096
         case max2048
@@ -1095,9 +1096,58 @@ final class PhotoConvertModel: ObservableObject {
 
     private let logoURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("palettify-watermark-logo.dat")
+    private let optionsStorageKey = "palettify.photoConvertOptions.v1"
+    private var cancellables = Set<AnyCancellable>()
 
     init() {
+        if let data = UserDefaults.standard.data(forKey: optionsStorageKey),
+           let savedOptions = try? JSONDecoder().decode(PhotoConvertOptions.self, from: data) {
+            _options = Published(initialValue: savedOptions)
+        }
         logoData = try? Data(contentsOf: logoURL)
+
+        $options
+            .dropFirst()
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .sink { [weak self] options in
+                guard let self,
+                      let data = try? JSONEncoder().encode(options) else { return }
+                UserDefaults.standard.set(data, forKey: self.optionsStorageKey)
+            }
+            .store(in: &cancellables)
+    }
+
+    func setWatermarkEnabled(_ enabled: Bool) {
+        options.watermark.enabled = enabled
+        guard enabled else { return }
+
+        let settings = options.watermark
+        let hasCaption = !settings.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasLogo = settings.logoEnabled && logoData != nil
+        if settings.style == .floating,
+           !hasCaption,
+           !settings.includeTime,
+           !hasLogo {
+            options.watermark.includeTime = true
+        }
+    }
+
+    var watermarkValidationMessage: String? {
+        let settings = options.watermark
+        guard settings.enabled else { return nil }
+
+        if settings.logoEnabled && logoData == nil {
+            return "已开启 Logo 水印，但还没有选择 Logo 图片。请选择 Logo，或关闭“添加 Logo 图片”。"
+        }
+
+        if settings.style == .floating {
+            let hasCaption = !settings.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasLogo = settings.logoEnabled && logoData != nil
+            if !hasCaption && !settings.includeTime && !hasLogo {
+                return "水印还没有内容：请填写署名、开启时间水印或选择 Logo。"
+            }
+        }
+        return nil
     }
 
     func setLogo(_ data: Data?) {
@@ -1194,6 +1244,11 @@ final class PhotoConvertModel: ObservableObject {
             return
         }
         guard !isProcessing else { return }
+
+        if let watermarkError = watermarkValidationMessage {
+            errorMessage = watermarkError
+            return
+        }
 
         isProcessing = true
         completedCount = 0
@@ -1437,7 +1492,16 @@ struct PhotoToolboxView: View {
                 }
 
                 Section {
-                    Toggle("启用水印（署名 / 时间 / Logo）", isOn: $model.options.watermark.enabled)
+                    Toggle("启用水印（署名 / 时间 / Logo）", isOn: Binding(
+                        get: { model.options.watermark.enabled },
+                        set: { model.setWatermarkEnabled($0) }
+                    ))
+                    if model.options.watermark.enabled,
+                       let watermarkWarning = model.watermarkValidationMessage {
+                        Label(watermarkWarning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                     if model.options.watermark.enabled {
                         Picker("水印样式", selection: $model.options.watermark.style) {
                             ForEach(PhotoConvertOptions.Watermark.Style.allCases) { style in
