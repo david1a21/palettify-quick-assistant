@@ -356,11 +356,10 @@ struct NativeIrisEditorView: View {
     }
 
     private func schedulePreview() {
-        guard sourceImage != nil else { return }
+        guard let source = sourceImage else { return }
         previewTask?.cancel()
         isRendering = true
 
-        let source = sourceImage
         let selectedFilter = filter
         let currentSettings = settings
 
@@ -548,12 +547,9 @@ enum NativeIrisRenderer {
         filter: NativeIrisFilter,
         settings: NativeIrisSettings
     ) -> CIImage? {
-        guard var ciImage = CIImage(image: image) else {
-            if let cgImage = image.cgImage {
-                ciImage = CIImage(cgImage: cgImage)
-            } else {
-                return nil
-            }
+        let initialImage = CIImage(image: image) ?? image.cgImage.map { CIImage(cgImage: $0) }
+        guard var ciImage = initialImage else {
+            return nil
         }
 
         if let maxDimension {
