@@ -124,6 +124,7 @@ struct QuickStartTab: View {
     @State private var showPicker = false
     @State private var batchIDs = Set<UUID>()
     @State private var message: String?
+    @State private var showToolbox = false
 
     private var jobs: [PortJob] {
         queue.jobs.filter { batchIDs.contains($0.id) }
@@ -191,6 +192,9 @@ struct QuickStartTab: View {
                 batchIDs = Set(queue.port(assets))
             }
         }
+        .sheet(isPresented: $showToolbox) {
+            PhotoToolboxView()
+        }
         .alert("提示", isPresented: Binding(
             get: { message != nil },
             set: { if !$0 { message = nil } }
@@ -242,6 +246,22 @@ struct QuickStartTab: View {
                     .font(.subheadline)
             }
             .font(.subheadline.weight(.medium))
+
+            Divider()
+
+            Button {
+                showToolbox = true
+            } label: {
+                HStack {
+                    Label("格式转换 / 压缩工具箱", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .buttonStyle(.plain)
         }
         .quickCard()
     }
@@ -419,7 +439,7 @@ private extension View {
 
 /// System photo picker. It runs out-of-process and resolves selected items back to PHAssets
 /// so the existing original-resource and Live Photo pipeline can be reused.
-private struct QuickPhotoPicker: UIViewControllerRepresentable {
+struct QuickPhotoPicker: UIViewControllerRepresentable {
     let onFinish: ([PHAsset], String?) -> Void
 
     func makeCoordinator() -> Coordinator {

@@ -129,6 +129,18 @@ struct PhotoLibraryService: Sendable {
         photoResource(of: asset)?.originalFilename ?? "Photo"
     }
 
+    /// Read the still bytes without the HEIC-only/Live Photo work performed by the porter.
+    /// Used by the general conversion tool, which also accepts JPEG, PNG and screenshots.
+    func loadPhotoData(_ asset: PHAsset) async throws -> (data: Data, filename: String) {
+        try await requireReadWriteAccess()
+        guard let photo = PHAssetResource.assetResources(for: asset)
+            .first(where: { $0.type == .fullSizePhoto || $0.type == .photo }) else {
+            throw LibraryError.assetUnavailable
+        }
+        let data = try await Self.data(for: photo)
+        return (data, photo.originalFilename)
+    }
+
     func loadOriginal(_ asset: PHAsset) async throws -> OriginalPhoto {
         try await requireReadWriteAccess()
         let resources = PHAssetResource.assetResources(for: asset)

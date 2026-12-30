@@ -1,8 +1,11 @@
 import CoreLocation
+import ImageIO
 import MapKit
 import Photos
+import StylePortCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// PhotoKit library operations. None of these delete assets from the library.
 enum LibraryActions {
@@ -344,6 +347,447 @@ struct LocationActionSheet: View {
                 try await LibraryActions.update(assets) { request, _ in request.location = location }
                 completed(); dismiss()
             } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: - Format conversion toolbox
+
+struct PhotoConvertOptions: Sendable {
+    enum Format: String, CaseIterable, Identifiable, Hashable, Sendable {
+        case jpeg
+        case heic
+        case png
+
+        var id: String { rawValue }
+        var displayName: String {
+            switch self {
+            case .jpeg: return "JPEG（兼容性最好）"
+            case .heic: return "HEIC（体积更小）"
+            case .png: return "PNG（无损/透明）"
+            }
+        }
+        var pathExtension: String {
+            switch self {
+            case .jpeg: return "jpg"
+            case .heic: return "heic"
+            case .png: return "png"
+            }
+        }
+        var typeIdentifier: String {
+            switch self {
+            case .jpeg: return UTType.jpeg.identifier
+            case .heic: return UTType.heic.identifier
+            case .png: return UTType.png.identifier
+            }
+        }
+        var isLossy: Bool { self != .png }
+    }
+
+    enum Resize: String, CaseIterable, Identifiable, Hashable, Sendable {
+        case original
+        case max4096
+        case max2048
+        case max1280
+
+        var id: String { rawValue }
+        var displayName: String {
+            switch self {
+            case .original: return "原始尺寸"
+            case .max4096: return "长边 4096"
+            case .max2048: return "长边 2048"
+            case .max1280: return "长边 1280"
+            }
+        }
+        var maxPixelSize: Int? {
+            switch self {
+            case .original: return nil
+            case .max4096: return 4096
+            case .max2048: return 2048
+            case .max1280: return 1280
+            }
+        }
+    }
+
+    var format: Format = .jpeg
+    var quality: Double = 0.9
+    var resize: Resize = .original
+}
+
+enum PhotoConverter {
+    enum ConversionError: LocalizedError {
+        case decode
+        case encode
+
+        var errorDescription: String? {
+            switch self {
+            case .decode: return "无法解码这张图片，可能是格式不受支持或 iCloud 原图尚未下载。"
+            case .encode: return "转换后的图片编码失败。"
+            }
+        }
+    }
+
+    static func convert(_ data: Data, options: PhotoConvertOptions) throws -> Data {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            throw ConversionError.decode
+        }
+
+        let image: CGImage?
+        if let maxEdge = options.resize.maxPixelSize {
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+                kCGImageSourceShouldCache: false
+            ]
+            image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
+        } else {
+            image = CGImageSourceCreateImageAtIndex(source, 0, [
+                kCGImageSourceShouldCache: false,
+                kCGImageSourceCreateThumbnailWithTransform: true
+            ] as CFDictionary)
+        }
+
+        guard let image else { throw ConversionError.decode }
+
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            output,
+            options.format.typeIdentifier as CFString,
+            1,
+            nil
+        ) else {
+            throw ConversionError.encode
+        }
+
+        // The thumbnail is already orientation-transformed. PhotoKit restores the original
+        // capture date/location when the converted copy is saved.
+        var properties: [CFString: Any] = [kCGImagePropertyOrientation: 1]
+        if options.format.isLossy {
+            properties[kCGImageDestinationLossyCompressionQuality] = options.quality
+        }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw ConversionError.encode }
+        return output as Data
+    }
+
+    static func outputFilename(original: String, index: Int, format: PhotoConvertOptions.Format) -> String {
+        let base = (original as NSString).deletingPathExtension
+        let cleaned = base.isEmpty ? "Photo" : base
+        return String(format: "%03d-%@_converted.%@", index + 1, cleaned, format.pathExtension)
+    }
+}
+
+struct PhotoDiagnostic: Identifiable, Sendable {
+    enum Tone: Sendable {
+        case good, warning, bad, unknown
+    }
+
+    let id = UUID()
+    let title: String
+    let detail: String
+    let suggestion: String
+    let tone: Tone
+}
+
+@MainActor
+final class PhotoConvertModel: ObservableObject {
+    @Published var options = PhotoConvertOptions()
+    @Published private(set) var assets: [PHAsset] = []
+    @Published private(set) var isProcessing = false
+    @Published private(set) var isDiagnosing = false
+    @Published private(set) var completedCount = 0
+    @Published private(set) var savedCount = 0
+    @Published private(set) var outputURLs: [URL] = []
+    @Published private(set) var diagnostics: [PhotoDiagnostic] = []
+    @Published var errorMessage: String?
+
+    var totalCount: Int { assets.count }
+    var progress: Double {
+        totalCount == 0 ? 0 : Double(completedCount) / Double(totalCount)
+    }
+
+    func setAssets(_ assets: [PHAsset]) {
+        self.assets = assets
+        completedCount = 0
+        savedCount = 0
+        outputURLs = []
+        diagnostics = []
+        errorMessage = nil
+    }
+
+    func diagnose() async {
+        guard !assets.isEmpty else {
+            errorMessage = "请先选择至少一张照片。"
+            return
+        }
+        guard !isDiagnosing else { return }
+        isDiagnosing = true
+        defer { isDiagnosing = false }
+
+        let service = PhotoLibraryService()
+        var results: [PhotoDiagnostic] = []
+        for asset in assets {
+            let title = PhotoLibraryService.filename(of: asset)
+            let dimensions = "\(asset.pixelWidth)×\(asset.pixelHeight)"
+            let live = asset.mediaSubtypes.contains(.photoLive) ? "实况照片" : "静态照片"
+            let baseDetail = "\(dimensions) · \(live)"
+            let eligibility = await service.eligibility(of: asset)
+
+            let diagnostic: PhotoDiagnostic
+            switch eligibility {
+            case .port:
+                diagnostic = PhotoDiagnostic(
+                    title: title,
+                    detail: baseDetail,
+                    suggestion: "可以生成调色盘副本。优先使用原图，处理时保留实况视频。",
+                    tone: .good
+                )
+            case .addTexture:
+                diagnostic = PhotoDiagnostic(
+                    title: title,
+                    detail: baseDetail,
+                    suggestion: "已有摄影风格数据；可在首页开启质感/颗粒后追加 iOS 27 控制。",
+                    tone: .good
+                )
+            case .alreadyStyled:
+                diagnostic = PhotoDiagnostic(
+                    title: title,
+                    detail: baseDetail,
+                    suggestion: "系统已识别为完整风格照片，直接在照片编辑器中调整即可。",
+                    tone: .good
+                )
+            case .unsupported:
+                diagnostic = PhotoDiagnostic(
+                    title: title,
+                    detail: baseDetail,
+                    suggestion: "当前格式、尺寸或增益图结构不受支持。可在首页兼容选项中开启 JPEG/截图实验转换。",
+                    tone: .warning
+                )
+            case .none:
+                diagnostic = PhotoDiagnostic(
+                    title: title,
+                    detail: baseDetail,
+                    suggestion: "暂时读不到本机原图。若照片在 iCloud，请先在系统照片中下载原图后再诊断。",
+                    tone: .unknown
+                )
+            }
+            results.append(diagnostic)
+        }
+        diagnostics = results
+    }
+
+    func start() async {
+        guard !assets.isEmpty else {
+            errorMessage = "请先选择至少一张照片。"
+            return
+        }
+        guard !isProcessing else { return }
+
+        isProcessing = true
+        completedCount = 0
+        savedCount = 0
+        outputURLs = []
+        defer { isProcessing = false }
+
+        do {
+            let service = PhotoLibraryService()
+            try await service.requireReadWriteAccess()
+            let directory = try TemporaryFiles.newDirectory()
+            let conversionOptions = options
+
+            struct PreparedFile {
+                let url: URL
+                let filename: String
+                let asset: PHAsset
+            }
+            var prepared: [PreparedFile] = []
+
+            for (index, asset) in assets.enumerated() {
+                let loaded = try await service.loadPhotoData(asset)
+                let sourceData = loaded.data
+                let converted = try await Task.detached(priority: .userInitiated) {
+                    try PhotoConverter.convert(sourceData, options: conversionOptions)
+                }.value
+
+                let filename = PhotoConverter.outputFilename(
+                    original: loaded.filename,
+                    index: index,
+                    format: conversionOptions.format
+                )
+                let url = directory.appendingPathComponent(filename)
+                try converted.write(to: url, options: .atomic)
+                prepared.append(PreparedFile(url: url, filename: filename, asset: asset))
+                completedCount = index + 1
+            }
+
+            try await PHPhotoLibrary.shared().performChanges {
+                for item in prepared {
+                    let request = PHAssetCreationRequest.forAsset()
+                    let creationOptions = PHAssetResourceCreationOptions()
+                    creationOptions.originalFilename = item.filename
+                    creationOptions.uniformTypeIdentifier = conversionOptions.format.typeIdentifier
+                    request.addResource(with: .photo, fileURL: item.url, options: creationOptions)
+                    request.creationDate = item.asset.creationDate
+                    request.location = item.asset.location
+                }
+            }
+
+            savedCount = prepared.count
+            outputURLs = prepared.map(\.url)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct PhotoToolboxView: View {
+    @StateObject private var model = PhotoConvertModel()
+    @State private var showPicker = false
+    @Environment(\.dismiss) private var dismiss
+
+    private func diagnosticColor(_ tone: PhotoDiagnostic.Tone) -> Color {
+        switch tone {
+        case .good: return .green
+        case .warning: return .orange
+        case .bad: return .red
+        case .unknown: return .secondary
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Button {
+                        showPicker = true
+                    } label: {
+                        Label(model.assets.isEmpty ? "选择照片" : "重新选择照片", systemImage: "photo.on.rectangle")
+                    }
+                    if !model.assets.isEmpty {
+                        Text("已选择 \(model.assets.count) 张，转换结果会另存为新照片。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        Task { await model.diagnose() }
+                    } label: {
+                        HStack {
+                            Label("诊断调色盘兼容性", systemImage: "stethoscope")
+                            Spacer()
+                            if model.isDiagnosing { ProgressView() }
+                        }
+                    }
+                    .disabled(model.assets.isEmpty || model.isDiagnosing)
+                }
+
+                if !model.diagnostics.isEmpty {
+                    Section("诊断结果") {
+                        ForEach(model.diagnostics) { item in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 8) {
+                                    Circle()
+                                        .fill(diagnosticColor(item.tone))
+                                        .frame(width: 8, height: 8)
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                Text(item.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(item.suggestion)
+                                    .font(.caption)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+
+                Section("输出格式") {
+                    Picker("格式", selection: $model.options.format) {
+                        ForEach(PhotoConvertOptions.Format.allCases) { format in
+                            Text(format.displayName).tag(format)
+                        }
+                    }
+                    if model.options.format.isLossy {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("质量 \(Int(model.options.quality * 100))%")
+                                .font(.subheadline)
+                            Slider(value: $model.options.quality, in: 0.3...1.0, step: 0.01)
+                        }
+                    }
+                    Picker("尺寸", selection: $model.options.resize) {
+                        ForEach(PhotoConvertOptions.Resize.allCases) { size in
+                            Text(size.displayName).tag(size)
+                        }
+                    }
+                } footer: {
+                    Text("缩放和编码在本机完成；转换副本保留拍摄时间与位置，但不会携带摄影风格 MakerNote。需要调色盘的照片请继续使用首页“生成风格副本”。")
+                }
+
+                Section {
+                    Button {
+                        Task { await model.start() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if model.isProcessing {
+                                ProgressView().padding(.trailing, 8)
+                                Text("正在转换 \(model.completedCount)/\(model.totalCount)")
+                            } else {
+                                Label("开始转换并保存", systemImage: "square.and.arrow.down")
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(model.assets.isEmpty || model.isProcessing)
+
+                    if model.isProcessing {
+                        ProgressView(value: model.progress)
+                    }
+                }
+
+                if model.savedCount > 0 {
+                    Section {
+                        Label("已保存 \(model.savedCount) 张转换副本", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        if !model.outputURLs.isEmpty {
+                            ShareLink(items: model.outputURLs) {
+                                Label("分享转换文件", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        Button {
+                            if let url = URL(string: "photos-redirect://") {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Label("打开照片 App", systemImage: "photo")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("照片工具箱")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showPicker) {
+                QuickPhotoPicker { assets, message in
+                    model.errorMessage = message
+                    if !assets.isEmpty { model.setAssets(assets) }
+                }
+            }
+            .alert("转换提示", isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
         }
     }
 }
