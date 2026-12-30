@@ -14,7 +14,12 @@ struct NativeIrisEditorView: View {
     @State private var thumbnails: [NativeIrisFilter: UIImage] = [:]
     @State private var filter: NativeIrisFilter = .original
     @State private var settings = NativeIrisSettings()
-    @State private var tab: EditorTab = .filters
+    @State private var tab: EditorTab = .palette
+    @State private var padMode: NativeIrisPadMode = .classic
+    @State private var padX: Double = 0
+    @State private var padY: Double = 0
+    @State private var padIntensity: Double = 1
+    @State private var padTouched = false
     @State private var comparing = false
     @State private var isRendering = false
     @State private var isSaving = false
@@ -23,6 +28,7 @@ struct NativeIrisEditorView: View {
     @State private var thumbnailTask: Task<Void, Never>?
 
     private enum EditorTab: Hashable {
+        case palette
         case filters
         case adjustments
     }
@@ -82,6 +88,22 @@ struct NativeIrisEditorView: View {
         }
         .onChange(of: filter) { _, _ in schedulePreview() }
         .onChange(of: settings) { _, _ in schedulePreview() }
+        .onChange(of: padX) { _, _ in
+            padTouched = true
+            applyPad()
+        }
+        .onChange(of: padY) { _, _ in
+            padTouched = true
+            applyPad()
+        }
+        .onChange(of: padIntensity) { _, _ in
+            guard padTouched else { return }
+            applyPad()
+        }
+        .onChange(of: padMode) { _, _ in
+            guard padTouched else { return }
+            applyPad()
+        }
         .task(id: toast) {
             guard toast != nil else { return }
             try? await Task.sleep(for: .seconds(2.8))
@@ -114,7 +136,7 @@ struct NativeIrisEditorView: View {
             VStack(spacing: 7) {
                 Text("原生调色工作台")
                     .font(.title3.weight(.bold))
-                Text("选一张照片，使用滤镜、曝光、对比、饱和、色温和锐度调节，完成后直接保存到相册。")
+                Text("选一张照片，在原生二维调色盘上拖动白点，也可以使用滤镜、精细调节、暗角和颗粒，完成后直接保存到相册。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -187,12 +209,15 @@ struct NativeIrisEditorView: View {
     private var controlPanel: some View {
         VStack(spacing: 12) {
             Picker("编辑分类", selection: $tab) {
+                Text("调色盘").tag(EditorTab.palette)
                 Text("滤镜").tag(EditorTab.filters)
                 Text("调节").tag(EditorTab.adjustments)
             }
             .pickerStyle(.segmented)
 
             switch tab {
+            case .palette:
+                palettePanel
             case .filters:
                 filterStrip
             case .adjustments:
@@ -221,6 +246,82 @@ struct NativeIrisEditorView: View {
         .padding(.top, 12)
         .padding(.bottom, 14)
         .background(.ultraThinMaterial)
+    }
+
+    private var palettePanel: some View {
+        VStack(spacing: 9) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(NativeIrisPadMode.allCases) { mode in
+                        Button {
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                padMode = mode
+                            }
+                        } label: {
+                            Text(mode.title)
+                                .font(.caption2.weight(padMode == mode ? .bold : .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(
+                                    padMode == mode ? Color.accentColor : Color.secondary.opacity(0.14),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(padMode == mode ? Color.white : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+
+            HStack(alignment: .center, spacing: 14) {
+                IrisColorPad(
+                    x: $padX,
+                    y: $padY,
+                    colors: padMode.surfaceColors,
+                    labels: padMode.cornerLabels
+                )
+                .frame(width: 148, height: 148)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(padMode.title)
+                        .font(.subheadline.weight(.bold))
+                    Text(padMode.detail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 2)
+
+                    HStack {
+                        Text("强度")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int(padIntensity * 100))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $padIntensity, in: 0...1)
+                        .tint(.accentColor)
+
+                    Button {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            resetAll()
+                        }
+                    } label: {
+                        Label("归零", systemImage: "arrow.counterclockwise")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 196)
     }
 
     private var filterStrip: some View {
@@ -282,8 +383,7 @@ struct NativeIrisEditorView: View {
 
                 Button(role: .none) {
                     withAnimation(.easeOut(duration: 0.15)) {
-                        settings = .neutral
-                        filter = .original
+                        resetAll()
                     }
                 } label: {
                     Label("重置滤镜和调节", systemImage: "arrow.counterclockwise")
@@ -303,6 +403,21 @@ struct NativeIrisEditorView: View {
         return String(format: "%+.2f", value)
     }
 
+    private func resetAll() {
+        settings = .neutral
+        filter = .original
+        padX = 0
+        padY = 0
+        padIntensity = 1
+        padTouched = false
+    }
+
+    private func applyPad() {
+        var next = settings
+        padMode.apply(x: padX, y: padY, intensity: padIntensity, to: &next)
+        settings = next
+    }
+
     @MainActor
     private func loadImage(from item: PhotosPickerItem?) async {
         guard let item else { return }
@@ -316,8 +431,7 @@ struct NativeIrisEditorView: View {
             previewTask?.cancel()
             thumbnailTask?.cancel()
             thumbnails = [:]
-            settings = .neutral
-            filter = .original
+            resetAll()
             comparing = false
             sourceImage = image
 
@@ -466,6 +580,267 @@ private struct IrisSliderRow: View {
                 .tint(.accentColor)
         }
         .frame(minHeight: 38)
+    }
+}
+
+private struct IrisColorPad: View {
+    @Binding var x: Double
+    @Binding var y: Double
+    let colors: [Color]
+    let labels: (String, String, String, String)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let radius = side / 2 - 15
+            let knobX = side / 2 + CGFloat(x) * radius
+            let knobY = side / 2 - CGFloat(y) * radius
+
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: colors,
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.42),
+                                Color.white.opacity(0.04),
+                                Color.black.opacity(0.34)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .blendMode(.softLight)
+
+                Circle()
+                    .stroke(Color.white.opacity(0.22), lineWidth: 1)
+
+                Path { path in
+                    path.move(to: CGPoint(x: side / 2, y: 12))
+                    path.addLine(to: CGPoint(x: side / 2, y: side - 12))
+                    path.move(to: CGPoint(x: 12, y: side / 2))
+                    path.addLine(to: CGPoint(x: side - 12, y: side / 2))
+                }
+                .stroke(Color.white.opacity(0.20), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+
+                VStack {
+                    HStack {
+                        padLabel(labels.0)
+                        Spacer()
+                        padLabel(labels.1)
+                    }
+                    Spacer()
+                    HStack {
+                        padLabel(labels.2)
+                        Spacer()
+                        padLabel(labels.3)
+                    }
+                }
+                .padding(9)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 23, height: 23)
+                    .shadow(color: .black.opacity(0.32), radius: 5, y: 2)
+                    .overlay {
+                        Circle().stroke(Color.black.opacity(0.16), lineWidth: 1)
+                    }
+                    .position(x: knobX, y: knobY)
+            }
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { value in
+                        let dx = value.location.x - side / 2
+                        let dy = value.location.y - side / 2
+                        let distance = hypot(dx, dy)
+                        let scale = distance > radius ? radius / distance : 1
+                        x = Double((dx * scale) / radius)
+                        y = Double((-dy * scale) / radius)
+                    }
+            )
+        }
+        .accessibilityLabel("二维调色盘")
+    }
+
+    private func padLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 8, weight: .bold))
+            .lineLimit(1)
+            .foregroundStyle(.white.opacity(0.92))
+            .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+    }
+}
+
+enum NativeIrisPadMode: String, CaseIterable, Identifiable {
+    case classic
+    case vivid
+    case natural
+    case cinema
+    case mono
+    case cream
+    case noir
+    case sunset
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: return "经典"
+        case .vivid: return "鲜艳"
+        case .natural: return "通透"
+        case .cinema: return "电影"
+        case .mono: return "黑白"
+        case .cream: return "奶油"
+        case .noir: return "暗调"
+        case .sunset: return "日落"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .classic: return "横向色温与浓淡，纵向亮度和反差，最接近系统调色盘直觉。"
+        case .vivid: return "提高饱和与鲜明感，同时压制高光，适合街景和日常。"
+        case .natural: return "轻去雾、柔化亮部，只做轻微通透增强。"
+        case .cinema: return "冷暖倾向、暗部层次和轻暗角，模拟电影感。"
+        case .mono: return "离开中心逐渐转为银盐黑白，并加入颗粒与反差。"
+        case .cream: return "抬升暗部、降低对比，形成柔和奶油高调。"
+        case .noir: return "压暗、增强反差和暗角，适合冷峻厚重的照片。"
+        case .sunset: return "暖金高光与轻微品红，强化日落氛围。"
+        }
+    }
+
+    var cornerLabels: (String, String, String, String) {
+        switch self {
+        case .classic: return ("亮·淡", "亮·浓", "暗·冷", "暗·暖")
+        case .vivid: return ("清透", "浓艳", "沉稳", "厚重")
+        case .natural: return ("清透", "温润", "沉静", "柔和")
+        case .cinema: return ("青影", "金光", "冷暗", "浓影")
+        case .mono: return ("冷银高调", "暖棕高调", "冷银低调", "暖棕低调")
+        case .cream: return ("清透", "暖奶", "柔雾", "奶油")
+        case .noir: return ("冷峻轻敛", "暖厚轻敛", "冷峻浓郁", "暖厚浓郁")
+        case .sunset: return ("薄暮亮", "熔金亮", "薄暮沉", "熔金沉")
+        }
+    }
+
+    var surfaceColors: [Color] {
+        switch self {
+        case .cinema:
+            return [
+                Color(red: 0.18, green: 0.42, blue: 0.52),
+                Color(red: 0.36, green: 0.55, blue: 0.58),
+                Color(red: 0.72, green: 0.58, blue: 0.42),
+                Color(red: 0.90, green: 0.62, blue: 0.30)
+            ]
+        case .mono, .noir:
+            return [
+                Color(red: 0.34, green: 0.38, blue: 0.42),
+                Color(red: 0.58, green: 0.58, blue: 0.56),
+                Color(red: 0.42, green: 0.38, blue: 0.35),
+                Color(red: 0.16, green: 0.15, blue: 0.15)
+            ]
+        case .cream:
+            return [
+                Color(red: 0.78, green: 0.84, blue: 0.86),
+                Color(red: 0.92, green: 0.86, blue: 0.76),
+                Color(red: 0.86, green: 0.74, blue: 0.68),
+                Color(red: 0.76, green: 0.62, blue: 0.54)
+            ]
+        case .sunset:
+            return [
+                Color(red: 0.30, green: 0.42, blue: 0.62),
+                Color(red: 0.72, green: 0.42, blue: 0.52),
+                Color(red: 0.95, green: 0.55, blue: 0.28),
+                Color(red: 1.00, green: 0.78, blue: 0.34)
+            ]
+        default:
+            return [
+                Color(red: 0.28, green: 0.55, blue: 0.92),
+                Color(red: 0.36, green: 0.72, blue: 0.70),
+                Color(red: 0.86, green: 0.70, blue: 0.42),
+                Color(red: 0.92, green: 0.48, blue: 0.34)
+            ]
+        }
+    }
+
+    func apply(x rawX: Double, y rawY: Double, intensity: Double, to settings: inout NativeIrisSettings) {
+        let x = rawX * intensity
+        let y = rawY * intensity
+        let radius = min(1, hypot(rawX, rawY)) * intensity
+
+        settings.exposure = 0
+        settings.brightness = 0
+        settings.contrast = 1
+        settings.saturation = 1
+        settings.warmth = 0
+        settings.tint = 0
+        settings.highlights = 0
+        settings.shadows = 0
+        settings.vignette = 0
+        settings.grain = 0
+
+        switch self {
+        case .classic:
+            settings.warmth = 0.24 * x
+            settings.saturation = 1 + 0.10 * x
+            settings.brightness = 0.035 * y
+            settings.contrast = 1 - 0.10 * y
+
+        case .vivid:
+            settings.warmth = 0.04 * x
+            settings.saturation = 1 + 0.26 * x
+            settings.brightness = 0.035 * y
+            settings.contrast = 1 - 0.13 * y
+            settings.highlights = 0.10 * radius
+
+        case .natural:
+            settings.saturation = 1 + 0.08 * x
+            settings.brightness = 0.04 * y
+            settings.contrast = 1 - 0.08 * y
+            settings.highlights = 0.08 * radius
+
+        case .cinema:
+            settings.warmth = 0.18 * x
+            settings.contrast = 1 - 0.16 * y
+            settings.highlights = 0.06 * radius
+            settings.shadows = 0.10 * radius
+            settings.vignette = 0.12 * max(0, -y)
+
+        case .mono:
+            settings.saturation = max(0, 1 - radius)
+            settings.warmth = 0.10 * x
+            settings.contrast = 1 + 0.10 * max(0, -y) - 0.05 * max(0, y)
+            settings.grain = 0.10 * radius
+
+        case .cream:
+            settings.warmth = 0.08 * x
+            settings.brightness = 0.06 * y
+            settings.contrast = 1 - 0.14 * y
+            settings.shadows = 0.16 * max(0, y)
+
+        case .noir:
+            settings.warmth = 0.10 * x
+            settings.exposure = 0.10 * y
+            settings.contrast = 1 - 0.22 * y
+            settings.vignette = 0.34 * max(0, -y)
+            settings.grain = 0.06 * radius
+
+        case .sunset:
+            settings.warmth = 0.24 * x
+            settings.tint = 0.06 * x
+            settings.saturation = 1 + 0.10 * x
+            settings.brightness = 0.025 * y
+            settings.highlights = 0.10 * radius
+        }
     }
 }
 
