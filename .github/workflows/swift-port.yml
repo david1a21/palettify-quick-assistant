@@ -84,6 +84,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "9"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = "Palettify"
       - name: Upload unsigned iOS and iPadOS Simulator app
+        if: ${{ !startsWith(github.ref, 'refs/tags/ios-v') }}
         uses: actions/upload-artifact@v7
         with:
           name: Palettify-iOS-Simulator-unsigned-${{ github.sha }}
@@ -91,6 +92,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload unsigned iOS and iPadOS device IPA
+        if: ${{ !startsWith(github.ref, 'refs/tags/ios-v') }}
         uses: actions/upload-artifact@v7
         with:
           name: Palettify-iOS-unsigned-ipa-${{ github.sha }}
