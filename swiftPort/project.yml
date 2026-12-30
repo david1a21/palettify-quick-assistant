@@ -49,6 +49,9 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/en.lproj
       - path: Resources/zh-Hans.lproj
+      - path: Resources/IrisWeb
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: StylePortCore
         embed: true
@@ -62,6 +65,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Palettify reads the original HEIC and Live Photo video of the photos you style, and replaces them when you ask it to.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Palettify saves the styled photos to your library.
+        INFOPLIST_KEY_NSCameraUsageDescription: Used to capture photos inside the built-in Iris editor.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Used when recording video clips inside the built-in Iris editor.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

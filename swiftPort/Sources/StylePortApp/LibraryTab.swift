@@ -125,6 +125,7 @@ struct QuickStartTab: View {
     @State private var batchIDs = Set<UUID>()
     @State private var message: String?
     @State private var showToolbox = false
+    @State private var showIris = false
 
     private var jobs: [PortJob] {
         queue.jobs.filter { batchIDs.contains($0.id) }
@@ -195,6 +196,11 @@ struct QuickStartTab: View {
         .sheet(isPresented: $showToolbox) {
             PhotoToolboxView()
         }
+        .fullScreenCover(isPresented: $showIris) {
+            NavigationStack {
+                IrisPaletteView()
+            }
+        }
         .alert("提示", isPresented: Binding(
             get: { message != nil },
             set: { if !$0 { message = nil } }
@@ -257,6 +263,22 @@ struct QuickStartTab: View {
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+
+            Button {
+                showIris = true
+            } label: {
+                HStack {
+                    Label("Iris 调色盘完整版", systemImage: "paintpalette.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "arrow.up.right.square")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }

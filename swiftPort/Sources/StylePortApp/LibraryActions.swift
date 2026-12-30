@@ -7,6 +7,8 @@ import StylePortCore
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
+import Darwin
 
 /// PhotoKit library operations. None of these delete assets from the library.
 enum LibraryActions {
@@ -1337,6 +1339,18 @@ struct PhotoToolboxView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Iris 专业调色") {
+                    NavigationLink {
+                        IrisPaletteView()
+                    } label: {
+                        Label("打开 Iris 完整调色编辑器", systemImage: "paintpalette")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("已内置 Iris 调色盘网页引擎，可直接选图、调色、使用滤镜与导出；导出的图片会写入系统相册。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section {
                     Button {
                         showPicker = true
@@ -2098,6 +2112,657 @@ struct PhotoGridView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
+        }
+    }
+}
+
+// MARK: - Embedded Iris palette
+
+/// Serves the bundled Iris web app over loopback HTTP. A real HTTP origin keeps
+/// ES modules, WebAssembly, fetch and media APIs happier than file:// on iOS.
+final class IrisLocalServer {
+    private let root: URL
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "palettify.iris.server", attributes: .concurrent)
+    private var listener: Int32 = -1
+    private(set) var port: Int32 = 0
+
+    init(root: URL) {
+        self.root = root.standardizedFileURL
+    }
+
+    var entryURL: URL? {
+        guard port > 0 else { return nil }
+        return URL(string: "http://127.0.0.1:\(port)/index.html")
+    }
+
+    @discardableResult
+    func start(preferredPort: UInt16 = 18472) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard listener < 0 else { return true }
+        if let made = makeListener(preferredPort) {
+            listener = made.0
+            port = made.1
+        } else if let made = makeListener(0) {
+            listener = made.0
+            port = made.1
+        } else {
+            return false
+        }
+        let fd = listener
+        queue.async { [weak self] in self?.acceptLoop(fd) }
+        return true
+    }
+
+    func stop() {
+        lock.lock(); defer { lock.unlock() }
+        if listener >= 0 { close(listener); listener = -1 }
+    }
+
+    private func makeListener(_ wanted: UInt16) -> (Int32, Int32)? {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(wanted).bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0 else { close(fd); return nil }
+
+        var got = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &got) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        guard listen(fd, 24) == 0 else { close(fd); return nil }
+        return (fd, Int32(UInt16(bigEndian: got.sin_port)))
+    }
+
+    private func acceptLoop(_ fd: Int32) {
+        while true {
+            var address = sockaddr()
+            var length = socklen_t(MemoryLayout<sockaddr>.size)
+            let client = accept(fd, &address, &length)
+            if client < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            var timeout = timeval(tv_sec: 20, tv_usec: 0)
+            setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            queue.async { [weak self] in self?.serve(client) }
+        }
+    }
+
+    private func serve(_ client: Int32) {
+        defer { close(client) }
+        var buffer = [UInt8](repeating: 0, count: 16384)
+        var data = Data()
+        var headerEnd = -1
+        let separator = Data("\r\n\r\n".utf8)
+
+        while headerEnd < 0 && data.count < 65536 {
+            let count = buffer.withUnsafeMutableBytes { raw -> Int in
+                Darwin.read(client, raw.baseAddress, raw.count)
+            }
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+            if let range = data.range(of: separator) { headerEnd = range.upperBound }
+        }
+        guard headerEnd >= 0 else { return }
+
+        let header = String(decoding: data.subdata(in: 0..<(headerEnd - 4)), as: UTF8.self)
+        let lines = header.components(separatedBy: "\r\n")
+        let requestParts = (lines.first ?? "").split(separator: " ")
+        let method = requestParts.first.map(String.init) ?? "GET"
+        let rawPath = requestParts.count > 1 ? String(requestParts[1]) : "/"
+
+        guard method == "GET" || method == "HEAD" else {
+            respond(client, status: "405 Method Not Allowed", type: "text/plain", body: Data("method".utf8))
+            return
+        }
+
+        let pathWithoutQuery = rawPath.split(separator: "?").first.map(String.init) ?? "/"
+        let relative = pathWithoutQuery == "/" ? "index.html" : String(pathWithoutQuery.dropFirst())
+        let decoded = (relative.removingPercentEncoding ?? relative)
+            .replacingOccurrences(of: "..", with: "")
+        let fileURL = root.appendingPathComponent(decoded).standardizedFileURL
+
+        guard fileURL.path == root.path || fileURL.path.hasPrefix(root.path + "/"),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attributes[.size] as? NSNumber,
+              let handle = try? FileHandle(forReadingFrom: fileURL) else {
+            respond(client, status: "404 Not Found", type: "text/plain; charset=utf-8", body: Data("not found".utf8))
+            return
+        }
+        defer { try? handle.close() }
+
+        let cacheControl = decoded.hasPrefix("ml/") || decoded.hasPrefix("models/") || decoded.hasPrefix("ort/")
+            ? "private, max-age=86400, immutable"
+            : "no-store"
+        sendHeader(
+            client,
+            status: "200 OK",
+            type: mimeType(for: decoded),
+            length: size.int64Value,
+            cacheControl: cacheControl
+        )
+        guard method != "HEAD" else { return }
+
+        while true {
+            let chunk = handle.readData(ofLength: 262144)
+            if chunk.isEmpty { break }
+            if !writeAll(client, chunk) { break }
+        }
+    }
+
+    private func respond(_ client: Int32, status: String, type: String, body: Data) {
+        sendHeader(client, status: status, type: type, length: Int64(body.count), cacheControl: "no-store")
+        _ = writeAll(client, body)
+    }
+
+    private func sendHeader(_ client: Int32, status: String, type: String, length: Int64, cacheControl: String) {
+        let header = """
+        HTTP/1.1 \(status)\r
+        Content-Type: \(type)\r
+        Content-Length: \(length)\r
+        Connection: close\r
+        Access-Control-Allow-Origin: *\r
+        Cache-Control: \(cacheControl)\r
+        \r
+
+        """
+        _ = writeAll(client, Data(header.utf8))
+    }
+
+    private func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+        data.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            var sent = 0
+            while sent < data.count {
+                let n = Darwin.write(fd, base.advanced(by: sent), data.count - sent)
+                if n <= 0 { return false }
+                sent += n
+            }
+            return true
+        }
+    }
+
+    private func mimeType(for path: String) -> String {
+        switch (path as NSString).pathExtension.lowercased() {
+        case "html": return "text/html; charset=utf-8"
+        case "js", "mjs": return "text/javascript; charset=utf-8"
+        case "json": return "application/json; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "wasm": return "application/wasm"
+        case "onnx": return "application/octet-stream"
+        case "tflite": return "application/octet-stream"
+        case "bin", "pb": return "application/octet-stream"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "heic": return "image/heic"
+        case "webp": return "image/webp"
+        case "gif": return "image/gif"
+        case "svg": return "image/svg+xml"
+        case "mp4": return "video/mp4"
+        case "mov": return "video/quicktime"
+        case "woff2": return "font/woff2"
+        default: return "application/octet-stream"
+        }
+    }
+}
+
+private final class IrisFileWriter {
+    let url: URL
+    let handle: FileHandle
+    let mime: String
+
+    init(url: URL, mime: String) throws {
+        self.url = url
+        self.mime = mime
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        self.handle = try FileHandle(forWritingTo: url)
+    }
+
+    func write(_ data: Data) {
+        try? handle.write(contentsOf: data)
+    }
+
+    func close() {
+        try? handle.close()
+    }
+}
+
+@MainActor
+final class IrisExportBridge: NSObject, ObservableObject {
+    @Published var toast: String?
+    @Published private(set) var savedCount = 0
+    @Published private(set) var outputURLs: [URL] = []
+
+    private let server: IrisLocalServer?
+    private var writers: [String: IrisFileWriter] = [:]
+    private let exportDirectory: URL
+
+    override init() {
+        exportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("IrisExports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: exportDirectory, withIntermediateDirectories: true)
+
+        if let index = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "IrisWeb")
+            ?? Bundle.main.url(forResource: "index", withExtension: "html") {
+            server = IrisLocalServer(root: index.deletingLastPathComponent())
+            server?.start()
+        } else {
+            server = nil
+        }
+        super.init()
+    }
+
+    var entryURL: URL? { server?.entryURL }
+
+    private func show(_ text: String) {
+        toast = text
+    }
+
+    private func begin(name rawName: String, mime: String) {
+        let base = IrisExportBridge.sanitizeFilename(rawName)
+        let url = exportDirectory.appendingPathComponent(base)
+        try? FileManager.default.removeItem(at: url)
+        writers[rawName] = try? IrisFileWriter(url: url, mime: mime)
+    }
+
+    private func chunk(name: String, base64: String) {
+        guard let data = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters]) else { return }
+        writers[name]?.write(data)
+    }
+
+    private func end(name: String) {
+        guard let writer = writers.removeValue(forKey: name) else { return }
+        writer.close()
+        saveOrShare(url: writer.url, mime: writer.mime)
+    }
+
+    private func saveOrShare(url: URL, mime: String) {
+        let ext = url.pathExtension.lowercased()
+        let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff"]
+        let videoExtensions: Set<String> = ["mov", "mp4", "m4v"]
+
+        guard imageExtensions.contains(ext) || videoExtensions.contains(ext) else {
+            outputURLs = [url]
+            show("已导出文件，可点击分享保存")
+            return
+        }
+
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            DispatchQueue.main.async {
+                guard status == .authorized || status == .limited else {
+                    self.show("没有相册写入权限，已保留导出文件")
+                    self.outputURLs = [url]
+                    return
+                }
+
+                PHPhotoLibrary.shared().performChanges {
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = url.lastPathComponent
+                    if imageExtensions.contains(ext) {
+                        let typeIdentifier = UTType(filenameExtension: ext)?.identifier ?? UTType.image.identifier
+                        options.uniformTypeIdentifier = typeIdentifier
+                        PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: options)
+                    } else {
+                        let typeIdentifier = UTType(filenameExtension: ext)?.identifier ?? UTType.movie.identifier
+                        options.uniformTypeIdentifier = typeIdentifier
+                        PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: options)
+                    }
+                } completionHandler: { success, error in
+                    DispatchQueue.main.async {
+                        if success {
+                            self.savedCount += 1
+                            self.show("已保存 \(self.savedCount) 个 Iris 导出文件")
+                        } else {
+                            self.outputURLs = [url]
+                            self.show("保存到相册失败，可分享文件：\(error?.localizedDescription ?? "未知错误")")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func sanitizeFilename(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let illegal = CharacterSet(charactersIn: "/\\?%*|\"<>:")
+        var cleaned = trimmed.components(separatedBy: illegal).joined(separator: "_")
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+            cleaned = "Iris-\(Int(Date().timeIntervalSince1970)).png"
+        }
+        if (cleaned as NSString).pathExtension.isEmpty {
+            cleaned += ".png"
+        }
+        return cleaned
+    }
+}
+
+extension IrisExportBridge: WKScriptMessageHandler {
+    nonisolated func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard message.name == "palettifyExport", let body = message.body as? [String: Any] else { return }
+        let op = body["op"] as? String ?? ""
+        let name = body["name"] as? String ?? "Iris-\(Int(Date().timeIntervalSince1970)).png"
+        let mime = body["mime"] as? String ?? "application/octet-stream"
+        let chunk = body["b64"] as? String ?? ""
+
+        Task { @MainActor in
+            switch op {
+            case "begin": begin(name: name, mime: mime)
+            case "chunk": chunk(name: name, base64: chunk)
+            case "end": end(name: name)
+            default: break
+            }
+        }
+    }
+}
+
+final class IrisOpenPanelCoordinator: NSObject, WKUIDelegate, PHPickerViewControllerDelegate {
+    private var panelCompletion: (([URL]?) -> Void)?
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        panelCompletion = completionHandler
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = .any(of: [.images, .videos])
+        configuration.selectionLimit = parameters.allowsMultipleSelection ? 0 : 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        Self.topViewController()?.present(picker, animated: true)
+    }
+
+    func pickerDidCancel(_ picker: PHPickerViewController) {
+        picker.dismiss(animated: true)
+        finish([])
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        let completion = panelCompletion
+        panelCompletion = nil
+        Task {
+            let urls = await Self.loadFiles(from: results)
+            await MainActor.run { completion?(urls) }
+        }
+    }
+
+    private func finish(_ urls: [URL]) {
+        let completion = panelCompletion
+        panelCompletion = nil
+        completion?(urls)
+    }
+
+    private static func loadFiles(from results: [PHPickerResult]) async -> [URL] {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("palettify-iris-import-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        var urls: [URL] = []
+        for (index, result) in results.enumerated() {
+            let provider = result.itemProvider
+            let imageType = provider.registeredTypeIdentifiers.first {
+                UTType($0)?.conforms(to: .image) == true
+            }
+            let movieType = provider.registeredTypeIdentifiers.first {
+                UTType($0)?.conforms(to: .movie) == true
+            }
+            let typeIdentifier = imageType ?? movieType ?? UTType.data.identifier
+            let suggested = provider.suggestedName ?? "iris-asset-\(index)"
+            let preferredExtension = UTType(typeIdentifier)?.preferredFilenameExtension ?? "dat"
+            let filename = suggested.contains(".") ? suggested : "\(suggested).\(preferredExtension)"
+            let target = directory.appendingPathComponent(filename)
+
+            do {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { sourceURL, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                            return
+                        }
+                        guard let sourceURL else {
+                            continuation.resume(throwing: NSError(domain: "IrisPicker", code: 1))
+                            return
+                        }
+                        do {
+                            if FileManager.default.fileExists(atPath: target.path) {
+                                try FileManager.default.removeItem(at: target)
+                            }
+                            try FileManager.default.copyItem(at: sourceURL, to: target)
+                            continuation.resume()
+                        } catch {
+                            continuation.resume(throwing: error)
+                        }
+                    }
+                }
+                urls.append(target)
+            } catch {
+                continue
+            }
+        }
+        return urls
+    }
+
+    private static func topViewController(
+        from controller: UIViewController? = nil
+    ) -> UIViewController? {
+        let root = controller
+            ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap { $0.windows }
+                .first(where: \.isKeyWindow)?
+                .rootViewController
+        if let navigation = root as? UINavigationController {
+            return topViewController(from: navigation.visibleViewController)
+        }
+        if let tab = root as? UITabBarController {
+            return topViewController(from: tab.selectedViewController)
+        }
+        if let presented = root?.presentedViewController {
+            return topViewController(from: presented)
+        }
+        return root
+    }
+}
+
+struct IrisWebView: UIViewRepresentable {
+    let bridge: IrisExportBridge
+
+    func makeCoordinator() -> IrisOpenPanelCoordinator {
+        IrisOpenPanelCoordinator()
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        let contentController = WKUserContentController()
+        contentController.add(bridge, name: "palettifyExport")
+        contentController.addUserScript(WKUserScript(
+            source: IrisWebView.exportShim,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+        configuration.userContentController = contentController
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.uiDelegate = context.coordinator
+        webView.scrollView.bounces = false
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1)
+        if let url = bridge.entryURL {
+            webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: IrisOpenPanelCoordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "palettifyExport")
+    }
+
+    static let exportShim = #"""
+    (function () {
+      if (window.__palettifyIrisBridge) return;
+      window.__palettifyIrisBridge = true;
+      var H = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.palettifyExport;
+      if (!H) return;
+
+      var hasGesture = false;
+      ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function (type) {
+        window.addEventListener(type, function () { hasGesture = true; }, true);
+      });
+
+      var blobs = new Map();
+      var originalCreate = URL.createObjectURL;
+      URL.createObjectURL = function (object) {
+        var url = originalCreate.apply(URL, arguments);
+        try { if (object instanceof Blob) blobs.set(url, object); } catch (e) {}
+        return url;
+      };
+      var originalRevoke = URL.revokeObjectURL;
+      URL.revokeObjectURL = function (url) {
+        setTimeout(function () { blobs.delete(url); }, 10000);
+        return originalRevoke.apply(URL, arguments);
+      };
+
+      function send(object) {
+        try { H.postMessage(object); } catch (e) {}
+      }
+
+      function saveBlob(name, blob) {
+        if (!blob || blob.size < 32) return;
+        send({ op: 'begin', name: name, mime: blob.type || 'application/octet-stream' });
+        var step = 32768;
+        var position = 0;
+        function readNext() {
+          if (position >= blob.size) {
+            send({ op: 'end', name: name });
+            return;
+          }
+          var end = Math.min(position + step, blob.size);
+          var reader = new FileReader();
+          reader.onload = function () {
+            var result = String(reader.result || '');
+            var comma = result.indexOf(',');
+            send({ op: 'chunk', name: name, b64: comma >= 0 ? result.slice(comma + 1) : result });
+            position = end;
+            readNext();
+          };
+          reader.onerror = function () {};
+          reader.readAsDataURL(blob.slice(position, end));
+        }
+        readNext();
+      }
+
+      function filename(anchor) {
+        return anchor.getAttribute('download') || anchor.download || ('Iris_' + Date.now() + '.png');
+      }
+
+      function intercept(anchor) {
+        if (!hasGesture || !anchor || !anchor.hasAttribute || !anchor.hasAttribute('download')) return false;
+        var name = filename(anchor);
+        var href = anchor.href || '';
+        var blob = blobs.get(href);
+        if (blob) {
+          saveBlob(name, blob);
+          return true;
+        }
+        if (href.indexOf('blob:') === 0 || href.indexOf('data:') === 0) {
+          fetch(href).then(function (response) { return response.blob(); })
+            .then(function (value) { saveBlob(name, value); })
+            .catch(function () {});
+          return true;
+        }
+        return false;
+      }
+
+      document.addEventListener('click', function (event) {
+        var node = event.target;
+        while (node && node !== document && !(node.tagName === 'A' && node.hasAttribute('download'))) {
+          node = node.parentElement;
+        }
+        if (node && intercept(node)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+
+      var originalClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (intercept(this)) return;
+        return originalClick.apply(this, arguments);
+      };
+    })();
+    """#
+}
+
+struct IrisPaletteView: View {
+    @StateObject private var bridge = IrisExportBridge()
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if bridge.entryURL != nil {
+                IrisWebView(bridge: bridge)
+                    .ignoresSafeArea(edges: .bottom)
+            } else {
+                ContentUnavailableView(
+                    "Iris 资源缺失",
+                    systemImage: "paintpalette",
+                    description: Text("没有在安装包中找到 Iris 网页资源，请重新构建完整 IPA。")
+                )
+            }
+
+            if let toast = bridge.toast {
+                Text(toast)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+            }
+        }
+        .navigationTitle("Iris 调色盘")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("关闭") { dismiss() }
+            }
+            if !bridge.outputURLs.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(items: bridge.outputURLs) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
+        .task(id: bridge.toast) {
+            guard bridge.toast != nil else { return }
+            try? await Task.sleep(for: .seconds(3.2))
+            if !Task.isCancelled { bridge.toast = nil }
         }
     }
 }

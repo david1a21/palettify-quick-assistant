@@ -5,6 +5,10 @@
 	<!-- Merged into the generated Info.plist: keys Xcode has no INFOPLIST_KEY_ setting for. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>用于在 Iris 调色盘中拍摄照片并进行实时调色。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于在 Iris 调色盘中录制带声音的视频片段。</string>
 	<!-- iOS 26 continued-processing tasks: a batch keeps running, with system progress, after
 	     the person leaves the app. One identifier per batch, under this pattern. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
