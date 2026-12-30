@@ -273,7 +273,12 @@ struct NativeIrisEditorView: View {
                 IrisSliderRow(title: "对比", value: $settings.contrast, range: 0.75...1.45, text: String(format: "%.2f", settings.contrast))
                 IrisSliderRow(title: "饱和", value: $settings.saturation, range: 0...2, text: String(format: "%.2f", settings.saturation))
                 IrisSliderRow(title: "色温", value: $settings.warmth, range: -1...1, text: settings.warmth == 0 ? "0" : (settings.warmth > 0 ? "暖 \(Int(settings.warmth * 100))" : "冷 \(Int(abs(settings.warmth) * 100))"))
+                IrisSliderRow(title: "色调", value: $settings.tint, range: -1...1, text: settings.tint == 0 ? "0" : (settings.tint > 0 ? "品红 \(Int(settings.tint * 100))" : "绿 \(Int(abs(settings.tint) * 100))"))
+                IrisSliderRow(title: "高光抑制", value: $settings.highlights, range: 0...1, text: "\(Int(settings.highlights * 100))")
+                IrisSliderRow(title: "阴影提亮", value: $settings.shadows, range: 0...1, text: "\(Int(settings.shadows * 100))")
                 IrisSliderRow(title: "锐度", value: $settings.sharpness, range: 0...1.2, text: String(format: "%.2f", settings.sharpness))
+                IrisSliderRow(title: "暗角", value: $settings.vignette, range: 0...1, text: "\(Int(settings.vignette * 100))")
+                IrisSliderRow(title: "颗粒", value: $settings.grain, range: 0...1, text: "\(Int(settings.grain * 100))")
 
                 Button(role: .none) {
                     withAnimation(.easeOut(duration: 0.15)) {
@@ -290,7 +295,7 @@ struct NativeIrisEditorView: View {
             }
             .padding(.vertical, 2)
         }
-        .frame(height: 142)
+        .frame(height: 168)
     }
 
     private func formatSigned(_ value: Double) -> String {
@@ -498,7 +503,12 @@ struct NativeIrisSettings: Equatable {
     var contrast: Double = 1
     var saturation: Double = 1
     var warmth: Double = 0
+    var tint: Double = 0
+    var highlights: Double = 0
+    var shadows: Double = 0
     var sharpness: Double = 0
+    var vignette: Double = 0
+    var grain: Double = 0
 
     static let neutral = NativeIrisSettings()
 }
@@ -562,6 +572,15 @@ enum NativeIrisRenderer {
 
         ciImage = applyPreset(filter, to: ciImage)
         ciImage = applyWarmth(settings.warmth, to: ciImage)
+        ciImage = applyTint(settings.tint, to: ciImage)
+
+        if settings.highlights > 0.001 || settings.shadows > 0.001 {
+            ciImage = applyFilter("CIHighlightShadowAdjust", parameters: [
+                "inputHighlightAmount": 1.0 - settings.highlights * 0.82,
+                "inputShadowAmount": settings.shadows
+            ], to: ciImage)
+        }
+
         ciImage = applyFilter("CIExposureAdjust", parameters: [
             kCIInputEVKey: settings.exposure
         ], to: ciImage)
@@ -574,6 +593,15 @@ enum NativeIrisRenderer {
             ciImage = applyFilter("CISharpenLuminance", parameters: [
                 kCIInputSharpnessKey: settings.sharpness
             ], to: ciImage)
+        }
+        if settings.vignette > 0.001 {
+            ciImage = applyFilter("CIVignette", parameters: [
+                kCIInputIntensityKey: settings.vignette * 1.15,
+                kCIInputRadiusKey: 1.55
+            ], to: ciImage)
+        }
+        if settings.grain > 0.001 {
+            ciImage = applyGrain(settings.grain, to: ciImage)
         }
         return ciImage
     }
@@ -630,6 +658,38 @@ enum NativeIrisRenderer {
             "inputBVector": CIVector(x: 0, y: 0, z: blue, w: 0),
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)
         ], to: image)
+    }
+
+    private static func applyTint(_ amount: Double, to image: CIImage) -> CIImage {
+        guard abs(amount) > 0.001 else { return image }
+        let redBlue = 1.0 + amount * 0.045
+        let green = 1.0 - amount * 0.045
+        return applyFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: redBlue, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: green, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: redBlue, w: 0),
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+        ], to: image)
+    }
+
+    private static func applyGrain(_ amount: Double, to image: CIImage) -> CIImage {
+        let extent = image.extent
+        guard extent.width > 1, extent.height > 1,
+              let random = CIFilter(name: "CIRandomGenerator")?.outputImage else {
+            return image
+        }
+
+        let noise = applyFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
+            "inputGVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
+            "inputBVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: amount * 0.16)
+        ], to: random.cropped(to: extent))
+
+        guard let blend = CIFilter(name: "CIOverlayBlendMode") else { return image }
+        blend.setValue(noise, forKey: kCIInputImageKey)
+        blend.setValue(image, forKey: kCIInputBackgroundImageKey)
+        return (blend.outputImage ?? image).cropped(to: extent)
     }
 
     private static func applyFilter(
