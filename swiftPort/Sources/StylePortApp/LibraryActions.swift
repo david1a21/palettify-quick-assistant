@@ -2,6 +2,7 @@ import CoreLocation
 import ImageIO
 import MapKit
 import Photos
+import PhotosUI
 import StylePortCore
 import SwiftUI
 import UIKit
@@ -409,8 +410,21 @@ struct PhotoConvertOptions: Sendable {
         }
     }
 
-    struct Watermark: Sendable, Hashable {
-        enum Position: String, CaseIterable, Identifiable, Hashable, Sendable {
+    struct Watermark: Sendable, Hashable, Codable {
+        enum Style: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
+            case floating
+            case cameraPlate
+
+            var id: String { rawValue }
+            var displayName: String {
+                switch self {
+                case .floating: return "浮动署名 / 时间"
+                case .cameraPlate: return "相机铭牌边"
+                }
+            }
+        }
+
+        enum Position: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
             case topLeft, topCenter, topRight
             case middleLeft, center, middleRight
             case bottomLeft, bottomCenter, bottomRight
@@ -431,7 +445,7 @@ struct PhotoConvertOptions: Sendable {
             }
         }
 
-        enum Ink: String, CaseIterable, Identifiable, Hashable, Sendable {
+        enum Ink: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
             case white, black, blue
 
             var id: String { rawValue }
@@ -454,7 +468,7 @@ struct PhotoConvertOptions: Sendable {
             }
         }
 
-        enum TimeSource: String, CaseIterable, Identifiable, Hashable, Sendable {
+        enum TimeSource: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
             case captureDate
             case processingDate
 
@@ -467,7 +481,7 @@ struct PhotoConvertOptions: Sendable {
             }
         }
 
-        enum DateFormat: String, CaseIterable, Identifiable, Hashable, Sendable {
+        enum DateFormat: String, CaseIterable, Identifiable, Hashable, Sendable, Codable {
             case dateTime
             case date
             case time
@@ -507,6 +521,12 @@ struct PhotoConvertOptions: Sendable {
         var fontSizeRatio: Double = 0.045
         var opacity: Double = 0.86
         var ink: Ink = .white
+        var style: Style = .floating
+        var logoEnabled = false
+        var logoScaleRatio: Double = 0.22
+        var showCameraModel = true
+        var showExposure = true
+        var plateInk: Ink = .white
 
         func timeText(captureDate: Date?, processingDate: Date) -> String? {
             guard includeTime else { return nil }
@@ -530,11 +550,132 @@ struct PhotoConvertOptions: Sendable {
         }
     }
 
+    struct FileNaming: Sendable, Hashable, Codable {
+        var pattern = "{index}-{name}_{kind}"
+        var startIndex = 1
+        var indexPadding = 3
+
+        func filename(
+            original: String,
+            index: Int,
+            kind: String,
+            date: Date?,
+            format: Format
+        ) -> String {
+            let rawBase = (original as NSString).deletingPathExtension
+            let base = FileNaming.sanitize(rawBase.isEmpty ? "Photo" : rawBase)
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.dateFormat = "yyyyMMdd-HHmmss"
+            let dateText = date.map { formatter.string(from: $0) } ?? "unknown-date"
+            let padding = max(1, min(8, indexPadding))
+            let indexText = String(format: "%0\(padding)d", startIndex + index)
+
+            var stem = pattern
+            if stem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                stem = "{index}-{name}_{kind}"
+            }
+            stem = stem.replacingOccurrences(of: "{index}", with: indexText)
+            stem = stem.replacingOccurrences(of: "{name}", with: base)
+            stem = stem.replacingOccurrences(of: "{kind}", with: kind)
+            stem = stem.replacingOccurrences(of: "{date}", with: dateText)
+            stem = FileNaming.sanitize(stem)
+            if stem.isEmpty { stem = "\(indexText)-\(base)_\(kind)" }
+            return "\(stem).\(format.pathExtension)"
+        }
+
+        static func sanitize(_ value: String) -> String {
+            let illegal = CharacterSet(charactersIn: "/\\?%*|\"<>:")
+            return value.components(separatedBy: illegal)
+                .joined(separator: "_")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
     var format: Format = .jpeg
     var quality: Double = 0.9
     var resize: Resize = .original
     var watermark = Watermark()
+    var naming = FileNaming()
     var stripLocation = false
+    var stripCreationDate = false
+}
+
+struct PhotoCameraMetadata: Sendable, Hashable {
+    var make: String?
+    var model: String?
+    var lens: String?
+    var focalLength: String?
+    var aperture: String?
+    var shutter: String?
+    var iso: String?
+
+    var displayModel: String? {
+        let make = make?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var model = model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !make.isEmpty, model.lowercased().hasPrefix(make.lowercased()) {
+            model = String(model.dropFirst(make.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let result = [make, model].filter { !$0.isEmpty }.joined(separator: " ")
+        return result.isEmpty ? nil : result
+    }
+
+    var exposureText: String? {
+        let parts = [focalLength, aperture, shutter, iso].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ")
+    }
+
+    static func extract(from data: Data) -> PhotoCameraMetadata? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+
+        func string(_ value: Any?) -> String? {
+            if let text = value as? String {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            if let number = value as? NSNumber { return number.stringValue }
+            return nil
+        }
+
+        var metadata = PhotoCameraMetadata(
+            make: string(tiff?[kCGImagePropertyTIFFMake]),
+            model: string(tiff?[kCGImagePropertyTIFFModel]),
+            lens: string(exif?[kCGImagePropertyExifLensModel]),
+            focalLength: nil,
+            aperture: nil,
+            shutter: nil,
+            iso: nil
+        )
+
+        if let focal = exif?[kCGImagePropertyExifFocalLength] as? NSNumber {
+            metadata.focalLength = "\(Int(round(focal.doubleValue)))mm"
+        }
+        if let fNumber = exif?[kCGImagePropertyExifFNumber] as? NSNumber {
+            metadata.aperture = "f/\(formatNumber(fNumber.doubleValue))"
+        }
+        if let exposure = exif?[kCGImagePropertyExifExposureTime] as? NSNumber, exposure.doubleValue > 0 {
+            let seconds = exposure.doubleValue
+            if seconds < 1 {
+                metadata.shutter = "1/\(Int(round(1.0 / seconds)))s"
+            } else {
+                metadata.shutter = "\(formatNumber(seconds))s"
+            }
+        }
+        if let isoArray = exif?[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber], let iso = isoArray.first {
+            metadata.iso = "ISO \(iso.intValue)"
+        }
+        return metadata
+    }
+
+    private static func formatNumber(_ value: Double) -> String {
+        if abs(value.rounded() - value) < 0.01 { return String(Int(value.rounded())) }
+        return String(format: "%.1f", value)
+    }
 }
 
 enum PhotoConverter {
@@ -554,7 +695,9 @@ enum PhotoConverter {
         _ data: Data,
         options: PhotoConvertOptions,
         captureDate: Date? = nil,
-        processingDate: Date = Date()
+        processingDate: Date = Date(),
+        camera: PhotoCameraMetadata? = nil,
+        logoData: Data? = nil
     ) throws -> Data {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw ConversionError.decode
@@ -578,17 +721,37 @@ enum PhotoConverter {
             throw ConversionError.decode
         }
 
-        if options.watermark.enabled,
-           let watermarkText = options.watermark.displayText(
-               captureDate: captureDate,
-               processingDate: processingDate
-           ) {
-            image = try renderWatermark(
-                watermarkText,
-                on: image,
-                settings: options.watermark,
-                fillOpaqueBackground: options.format != .png
-            )
+        if options.watermark.enabled {
+            let settings = options.watermark
+            let logo = settings.logoEnabled ? UIImage(data: logoData ?? Data()) : nil
+            switch settings.style {
+            case .floating:
+                let watermarkText = settings.displayText(
+                    captureDate: captureDate,
+                    processingDate: processingDate
+                )
+                if watermarkText != nil || logo != nil {
+                    image = try renderFloatingWatermark(
+                        watermarkText,
+                        logo: logo,
+                        on: image,
+                        settings: settings,
+                        fillOpaqueBackground: options.format != .png
+                    )
+                }
+            case .cameraPlate:
+                let dateText = settings.includeTime
+                    ? settings.timeText(captureDate: captureDate, processingDate: processingDate)
+                    : nil
+                image = try renderCameraPlate(
+                    on: image,
+                    settings: settings,
+                    title: settings.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                    dateText: dateText,
+                    camera: camera,
+                    logo: logo
+                )
+            }
         }
 
         let output = NSMutableData()
@@ -612,8 +775,9 @@ enum PhotoConverter {
         return output as Data
     }
 
-    private static func renderWatermark(
-        _ text: String,
+    private static func renderFloatingWatermark(
+        _ text: String?,
+        logo: UIImage?,
         on image: CGImage,
         settings: PhotoConvertOptions.Watermark,
         fillOpaqueBackground: Bool
@@ -624,9 +788,16 @@ enum PhotoConverter {
         let margin = max(width * 0.035, 18)
         let fontSize = max(16, width * CGFloat(settings.fontSizeRatio))
 
+        let alignment: NSTextAlignment
+        switch settings.position {
+        case .topLeft, .middleLeft, .bottomLeft: alignment = .left
+        case .topCenter, .center, .bottomCenter: alignment = .center
+        case .topRight, .middleRight, .bottomRight: alignment = .right
+        }
+
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byTruncatingTail
-        paragraphStyle.alignment = .left
+        paragraphStyle.alignment = alignment
         paragraphStyle.lineSpacing = fontSize * 0.16
 
         let shadow = NSShadow()
@@ -647,16 +818,32 @@ enum PhotoConverter {
             .shadow: shadow
         ]
 
-        let maxTextWidth = max(1, width - margin * 2)
+        let maxContentWidth = max(1, width - margin * 2)
         let maxTextHeight = fontSize * 4.8
-        let measured = text.boundingRect(
-            with: CGSize(width: maxTextWidth, height: maxTextHeight),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-            attributes: attributes,
-            context: nil
-        ).size
-        let textWidth = min(ceil(measured.width), maxTextWidth)
-        let textHeight = min(ceil(measured.height), maxTextHeight)
+        var textSize = CGSize.zero
+        if let text, !text.isEmpty {
+            let measured = text.boundingRect(
+                with: CGSize(width: maxContentWidth, height: maxTextHeight),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                attributes: attributes,
+                context: nil
+            ).size
+            textSize = CGSize(width: min(ceil(measured.width), maxContentWidth),
+                              height: min(ceil(measured.height), maxTextHeight))
+        }
+
+        var logoSize = CGSize.zero
+        if let logo {
+            let maxLogoWidth = width * CGFloat(settings.logoScaleRatio)
+            let maxLogoHeight = fontSize * 3.4
+            let scale = min(maxLogoWidth / max(logo.size.width, 1),
+                            maxLogoHeight / max(logo.size.height, 1))
+            logoSize = CGSize(width: logo.size.width * scale, height: logo.size.height * scale)
+        }
+
+        let itemSpacing = (textSize.height > 0 && logoSize.height > 0) ? fontSize * 0.42 : 0
+        let contentWidth = max(textSize.width, logoSize.width)
+        let contentHeight = textSize.height + itemSpacing + logoSize.height
 
         let x: CGFloat
         let y: CGFloat
@@ -664,18 +851,18 @@ enum PhotoConverter {
         case .topLeft, .middleLeft, .bottomLeft:
             x = margin
         case .topCenter, .center, .bottomCenter:
-            x = (width - textWidth) / 2
+            x = (width - contentWidth) / 2
         case .topRight, .middleRight, .bottomRight:
-            x = width - textWidth - margin
+            x = width - contentWidth - margin
         }
 
         switch settings.position {
         case .topLeft, .topCenter, .topRight:
             y = margin
         case .middleLeft, .center, .middleRight:
-            y = (height - textHeight) / 2
+            y = (height - contentHeight) / 2
         case .bottomLeft, .bottomCenter, .bottomRight:
-            y = height - textHeight - margin
+            y = height - contentHeight - margin
         }
 
         let format = UIGraphicsImageRendererFormat()
@@ -688,15 +875,179 @@ enum PhotoConverter {
                 context.fill(imageRect)
             }
             UIImage(cgImage: image).draw(in: imageRect)
-            text.draw(
-                with: CGRect(x: x, y: y, width: textWidth, height: textHeight),
-                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                attributes: attributes,
-                context: nil
-            )
+
+            var cursorY = y
+            if let logo {
+                let logoX: CGFloat
+                switch alignment {
+                case .left: logoX = x
+                case .right: logoX = x + contentWidth - logoSize.width
+                default: logoX = x + (contentWidth - logoSize.width) / 2
+                }
+                logo.draw(in: CGRect(x: logoX, y: cursorY, width: logoSize.width, height: logoSize.height))
+                cursorY += logoSize.height + itemSpacing
+            }
+
+            if let text, textSize.height > 0 {
+                text.draw(
+                    with: CGRect(x: x, y: cursorY, width: contentWidth, height: textSize.height),
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                    attributes: attributes,
+                    context: nil
+                )
+            }
         }
         guard let result = rendered.cgImage else { throw ConversionError.encode }
         return result
+    }
+
+    private static func renderCameraPlate(
+        on image: CGImage,
+        settings: PhotoConvertOptions.Watermark,
+        title: String,
+        dateText: String?,
+        camera: PhotoCameraMetadata?,
+        logo: UIImage?
+    ) throws -> CGImage {
+        let width = CGFloat(image.width)
+        let imageHeight = CGFloat(image.height)
+        let barHeight = max(76, min(168, width * 0.125))
+        let canvasSize = CGSize(width: width, height: imageHeight + barHeight)
+        let padding = barHeight * 0.24
+
+        let background = UIColor(
+            red: settings.plateInk.red,
+            green: settings.plateInk.green,
+            blue: settings.plateInk.blue,
+            alpha: 1
+        )
+        let foreground: UIColor = isLightColor(settings.plateInk) ? .black : .white
+        let secondary = foreground.withAlphaComponent(0.62)
+
+        let primaryFont = UIFont.systemFont(ofSize: barHeight * 0.235, weight: .semibold)
+        let secondaryFont = UIFont.systemFont(ofSize: barHeight * 0.165, weight: .medium)
+        let rightFont = UIFont.systemFont(ofSize: barHeight * 0.175, weight: .semibold)
+
+        let primaryText: String = {
+            if !title.isEmpty { return title }
+            if settings.showCameraModel, let model = camera?.displayModel { return model }
+            return "调色盘助手"
+        }()
+        let secondaryText: String? = {
+            if !title.isEmpty, settings.showCameraModel, let model = camera?.displayModel, model != primaryText {
+                return model
+            }
+            return camera?.lens
+        }()
+
+        var rightLines: [String] = []
+        if settings.showExposure, let exposure = camera?.exposureText { rightLines.append(exposure) }
+        if let dateText, !dateText.isEmpty { rightLines.append(dateText) }
+        let rightText = rightLines.joined(separator: "\n")
+
+        let paragraphLeft = NSMutableParagraphStyle()
+        paragraphLeft.lineBreakMode = .byTruncatingTail
+        paragraphLeft.alignment = .left
+        paragraphLeft.lineSpacing = barHeight * 0.06
+
+        let paragraphRight = NSMutableParagraphStyle()
+        paragraphRight.lineBreakMode = .byTruncatingTail
+        paragraphRight.alignment = .right
+        paragraphRight.lineSpacing = barHeight * 0.06
+
+        let rightMaxWidth = width * 0.43
+        let rightSize = rightText.isEmpty ? .zero : rightText.boundingRect(
+            with: CGSize(width: rightMaxWidth, height: barHeight),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+            attributes: [.font: rightFont, .paragraphStyle: paragraphRight],
+            context: nil
+        ).size
+
+        var logoSize = CGSize.zero
+        if let logo {
+            let maxLogoHeight = barHeight * 0.48
+            let maxLogoWidth = width * 0.18
+            let scale = min(maxLogoWidth / max(logo.size.width, 1),
+                           maxLogoHeight / max(logo.size.height, 1))
+            logoSize = CGSize(width: logo.size.width * scale, height: logo.size.height * scale)
+        }
+        let logoSpacing = logoSize.width > 0 ? padding * 0.7 : 0
+        let leftWidth = width - padding * 2 - rightSize.width - padding * 0.8 - logoSize.width - logoSpacing
+
+        let primarySize = primaryText.boundingRect(
+            with: CGSize(width: max(1, leftWidth), height: barHeight * 0.34),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+            attributes: [.font: primaryFont, .paragraphStyle: paragraphLeft],
+            context: nil
+        ).size
+        let secondarySize = secondaryText?.boundingRect(
+            with: CGSize(width: max(1, leftWidth), height: barHeight * 0.26),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+            attributes: [.font: secondaryFont, .paragraphStyle: paragraphLeft],
+            context: nil
+        ).size ?? .zero
+        let textBlockHeight = primarySize.height + (secondaryText == nil ? 0 : barHeight * 0.06 + secondarySize.height)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: canvasSize, format: format)
+        let rendered = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: canvasSize))
+            UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: width, height: imageHeight))
+
+            let barRect = CGRect(x: 0, y: imageHeight, width: width, height: barHeight)
+            background.setFill()
+            context.fill(barRect)
+            foreground.withAlphaComponent(0.16).setFill()
+            context.fill(CGRect(x: 0, y: imageHeight, width: width, height: max(1, width * 0.002)))
+
+            var leftX = padding
+            if logoSize.width > 0, let logo {
+                let logoY = imageHeight + (barHeight - logoSize.height) / 2
+                logo.draw(in: CGRect(x: leftX, y: logoY, width: logoSize.width, height: logoSize.height))
+                leftX += logoSize.width + logoSpacing
+            }
+
+            let textY = imageHeight + (barHeight - textBlockHeight) / 2
+            primaryText.draw(
+                with: CGRect(x: leftX, y: textY, width: leftWidth, height: primarySize.height + 2),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                attributes: [.font: primaryFont, .foregroundColor: foreground, .paragraphStyle: paragraphLeft],
+                context: nil
+            )
+            if let secondaryText {
+                secondaryText.draw(
+                    with: CGRect(x: leftX,
+                                 y: textY + primarySize.height + barHeight * 0.06,
+                                 width: leftWidth,
+                                 height: secondarySize.height + 2),
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                    attributes: [.font: secondaryFont, .foregroundColor: secondary, .paragraphStyle: paragraphLeft],
+                    context: nil
+                )
+            }
+
+            if !rightText.isEmpty {
+                rightText.draw(
+                    with: CGRect(x: width - padding - rightMaxWidth,
+                                 y: imageHeight + (barHeight - rightSize.height) / 2,
+                                 width: rightMaxWidth,
+                                 height: rightSize.height + 2),
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                    attributes: [.font: rightFont, .foregroundColor: foreground, .paragraphStyle: paragraphRight],
+                    context: nil
+                )
+            }
+        }
+        guard let result = rendered.cgImage else { throw ConversionError.encode }
+        return result
+    }
+
+    private static func isLightColor(_ ink: PhotoConvertOptions.Watermark.Ink) -> Bool {
+        let luminance = 0.2126 * ink.red + 0.7152 * ink.green + 0.0722 * ink.blue
+        return luminance > 0.6
     }
 
     static func outputFilename(
@@ -705,10 +1056,13 @@ enum PhotoConverter {
         format: PhotoConvertOptions.Format,
         watermarked: Bool
     ) -> String {
-        let base = (original as NSString).deletingPathExtension
-        let cleaned = base.isEmpty ? "Photo" : base
-        let suffix = watermarked ? "watermarked" : "converted"
-        return String(format: "%03d-%@_%@.%@", index + 1, cleaned, suffix, format.pathExtension)
+        PhotoConvertOptions.FileNaming().filename(
+            original: original,
+            index: index,
+            kind: watermarked ? "watermarked" : "converted",
+            date: nil,
+            format: format
+        )
     }
 }
 
@@ -734,7 +1088,28 @@ final class PhotoConvertModel: ObservableObject {
     @Published private(set) var savedCount = 0
     @Published private(set) var outputURLs: [URL] = []
     @Published private(set) var diagnostics: [PhotoDiagnostic] = []
+    @Published var logoData: Data?
     @Published var errorMessage: String?
+
+    private let logoURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("palettify-watermark-logo.dat")
+
+    init() {
+        logoData = try? Data(contentsOf: logoURL)
+    }
+
+    func setLogo(_ data: Data?) {
+        logoData = data
+        try? FileManager.default.createDirectory(
+            at: logoURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        if let data {
+            try? data.write(to: logoURL, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: logoURL)
+        }
+    }
 
     var totalCount: Int { assets.count }
     var progress: Double {
@@ -830,6 +1205,7 @@ final class PhotoConvertModel: ObservableObject {
             let directory = try TemporaryFiles.newDirectory()
             let conversionOptions = options
             let processingDate = Date()
+            let logo = logoData
 
             struct PreparedFile {
                 let url: URL
@@ -842,26 +1218,32 @@ final class PhotoConvertModel: ObservableObject {
                 let loaded = try await service.loadPhotoData(asset)
                 let sourceData = loaded.data
                 let captureDate = asset.creationDate
+                let camera = PhotoCameraMetadata.extract(from: sourceData)
                 let converted = try await Task.detached(priority: .userInitiated) {
                     try PhotoConverter.convert(
                         sourceData,
                         options: conversionOptions,
                         captureDate: captureDate,
-                        processingDate: processingDate
+                        processingDate: processingDate,
+                        camera: camera,
+                        logoData: logo
                     )
                 }.value
 
                 let watermarkSettings = conversionOptions.watermark
-                let watermarked = watermarkSettings.enabled
-                    && watermarkSettings.displayText(
+                let hasWatermarkContent = watermarkSettings.style == .cameraPlate
+                    || watermarkSettings.displayText(
                         captureDate: captureDate,
                         processingDate: processingDate
                     ) != nil
-                let filename = PhotoConverter.outputFilename(
+                    || (watermarkSettings.logoEnabled && logo != nil)
+                let watermarked = watermarkSettings.enabled && hasWatermarkContent
+                let filename = conversionOptions.naming.filename(
                     original: loaded.filename,
                     index: index,
-                    format: conversionOptions.format,
-                    watermarked: watermarked
+                    kind: watermarked ? "watermarked" : "converted",
+                    date: captureDate,
+                    format: conversionOptions.format
                 )
                 let url = directory.appendingPathComponent(filename)
                 try converted.write(to: url, options: .atomic)
@@ -876,8 +1258,12 @@ final class PhotoConvertModel: ObservableObject {
                     creationOptions.originalFilename = item.filename
                     creationOptions.uniformTypeIdentifier = conversionOptions.format.typeIdentifier
                     request.addResource(with: .photo, fileURL: item.url, options: creationOptions)
-                    request.creationDate = item.asset.creationDate
-                    if !conversionOptions.stripLocation {
+                    if conversionOptions.stripCreationDate {
+                        request.creationDate = Date()
+                    } else {
+                        request.creationDate = item.asset.creationDate
+                    }
+                    if !conversionOptions.stripLocation && !conversionOptions.stripCreationDate {
                         request.location = item.asset.location
                     }
                 }
@@ -891,9 +1277,52 @@ final class PhotoConvertModel: ObservableObject {
     }
 }
 
+struct WatermarkTemplate: Identifiable, Codable, Hashable {
+    let id: UUID
+    var name: String
+    var settings: PhotoConvertOptions.Watermark
+}
+
+@MainActor
+final class WatermarkTemplateStore: ObservableObject {
+    @Published private(set) var templates: [WatermarkTemplate] = []
+    private let storageKey = "palettify.watermarkTemplates.v1"
+
+    init() {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([WatermarkTemplate].self, from: data) else { return }
+        templates = decoded
+    }
+
+    func add(name: String, settings: PhotoConvertOptions.Watermark) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let template = WatermarkTemplate(
+            id: UUID(),
+            name: trimmed.isEmpty ? "模板 \(templates.count + 1)" : trimmed,
+            settings: settings
+        )
+        templates.insert(template, at: 0)
+        persist()
+    }
+
+    func remove(_ template: WatermarkTemplate) {
+        templates.removeAll { $0.id == template.id }
+        persist()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(templates) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
+    }
+}
+
 struct PhotoToolboxView: View {
     @StateObject private var model = PhotoConvertModel()
+    @StateObject private var templateStore = WatermarkTemplateStore()
     @State private var showPicker = false
+    @State private var showLogoPicker = false
+    @State private var logoPickerItem: PhotosPickerItem?
+    @State private var templateName = ""
     @Environment(\.dismiss) private var dismiss
 
     private func diagnosticColor(_ tone: PhotoDiagnostic.Tone) -> Color {
@@ -954,6 +1383,19 @@ struct PhotoToolboxView: View {
                     }
                 }
 
+                Section("更多照片工具") {
+                    NavigationLink {
+                        PhotoStitchView()
+                    } label: {
+                        Label("长图拼接", systemImage: "rectangle.stack")
+                    }
+                    NavigationLink {
+                        PhotoGridView()
+                    } label: {
+                        Label("九宫格切图", systemImage: "square.grid.3x3")
+                    }
+                }
+
                 Section {
                     Picker("格式", selection: $model.options.format) {
                         ForEach(PhotoConvertOptions.Format.allCases) { format in
@@ -973,16 +1415,23 @@ struct PhotoToolboxView: View {
                         }
                     }
                     Toggle("不写入位置信息", isOn: $model.options.stripLocation)
+                    Toggle("不保留原拍摄时间", isOn: $model.options.stripCreationDate)
                 } header: {
-                    Text("输出格式")
+                    Text("输出与隐私")
                 } footer: {
-                    Text("缩放、编码和水印均在本机完成；默认保留拍摄时间与位置，开启“不写入位置信息”后不会把原相册位置带到新副本。转换副本不会携带摄影风格 MakerNote，需要调色盘的照片请使用首页“生成风格副本”。")
+                    Text("重新编码时不会复制原文件的 EXIF 相机参数；位置和拍摄时间通过系统相册元数据恢复。开启隐私选项后，新副本不会带入原位置/原拍摄时间。转换副本不会携带摄影风格 MakerNote，需要调色盘的照片请使用首页“生成风格副本”。")
                 }
 
                 Section {
-                    Toggle("启用水印（署名 / 时间）", isOn: $model.options.watermark.enabled)
+                    Toggle("启用水印（署名 / 时间 / Logo）", isOn: $model.options.watermark.enabled)
                     if model.options.watermark.enabled {
-                        TextField("署名文字，例如 @你的名字", text: $model.options.watermark.text)
+                        Picker("水印样式", selection: $model.options.watermark.style) {
+                            ForEach(PhotoConvertOptions.Watermark.Style.allCases) { style in
+                                Text(style.displayName).tag(style)
+                            }
+                        }
+
+                        TextField("署名 / 自定义标题，例如 @你的名字", text: $model.options.watermark.text)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -1010,34 +1459,126 @@ struct PhotoToolboxView: View {
                             }
                         }
 
-                        Picker("位置", selection: $model.options.watermark.position) {
-                            ForEach(PhotoConvertOptions.Watermark.Position.allCases) { position in
-                                Text(position.displayName).tag(position)
+                        if model.options.watermark.style == .floating {
+                            Picker("位置", selection: $model.options.watermark.position) {
+                                ForEach(PhotoConvertOptions.Watermark.Position.allCases) { position in
+                                    Text(position.displayName).tag(position)
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("字号 \(model.options.watermark.fontSizeRatio * 100, specifier: "%.1f")% 图宽")
+                                    .font(.subheadline)
+                                Slider(value: $model.options.watermark.fontSizeRatio, in: 0.02...0.08, step: 0.005)
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("不透明度 \(Int(model.options.watermark.opacity * 100))%")
+                                    .font(.subheadline)
+                                Slider(value: $model.options.watermark.opacity, in: 0.2...1.0, step: 0.01)
+                            }
+
+                            Picker("文字颜色", selection: $model.options.watermark.ink) {
+                                ForEach(PhotoConvertOptions.Watermark.Ink.allCases) { ink in
+                                    Text(ink.displayName).tag(ink)
+                                }
+                            }
+                        } else {
+                            Toggle("显示相机机型", isOn: $model.options.watermark.showCameraModel)
+                            Toggle("显示焦距 / 光圈 / 快门 / ISO", isOn: $model.options.watermark.showExposure)
+                            Picker("铭牌底色", selection: $model.options.watermark.plateInk) {
+                                Text("黑色").tag(PhotoConvertOptions.Watermark.Ink.black)
+                                Text("白色").tag(PhotoConvertOptions.Watermark.Ink.white)
+                                Text("蓝色").tag(PhotoConvertOptions.Watermark.Ink.blue)
+                            }
+                            Text("相机参数来自原片 EXIF；截图、转存图或系统已清除元数据的照片可能没有完整参数，此时会显示自定义标题和时间。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Toggle("添加 Logo 图片", isOn: $model.options.watermark.logoEnabled)
+                        if model.options.watermark.logoEnabled {
+                            Button {
+                                showLogoPicker = true
+                            } label: {
+                                Label(model.logoData == nil ? "选择 Logo（建议透明 PNG）" : "更换 Logo", systemImage: "photo.badge.plus")
+                            }
+                            if let logoData = model.logoData, let logo = UIImage(data: logoData) {
+                                HStack {
+                                    Image(uiImage: logo)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 72, height: 44)
+                                        .padding(6)
+                                        .background(Color.secondary.opacity(0.12))
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    Button("移除") { model.setLogo(nil) }
+                                        .font(.subheadline)
+                                    Spacer()
+                                }
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Logo 大小 \(model.options.watermark.logoScaleRatio * 100, specifier: "%.0f")% 图宽")
+                                    .font(.subheadline)
+                                Slider(value: $model.options.watermark.logoScaleRatio, in: 0.08...0.45, step: 0.01)
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("字号 \(model.options.watermark.fontSizeRatio * 100, specifier: "%.1f")% 图宽")
-                                .font(.subheadline)
-                            Slider(value: $model.options.watermark.fontSizeRatio, in: 0.02...0.08, step: 0.005)
+                        Divider()
+                        TextField("模板名称，例如 白底署名", text: $templateName)
+                        Button {
+                            templateStore.add(name: templateName, settings: model.options.watermark)
+                            templateName = ""
+                        } label: {
+                            Label("保存当前水印为模板", systemImage: "tray.and.arrow.down")
                         }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("不透明度 \(Int(model.options.watermark.opacity * 100))%")
-                                .font(.subheadline)
-                            Slider(value: $model.options.watermark.opacity, in: 0.2...1.0, step: 0.01)
-                        }
-
-                        Picker("颜色", selection: $model.options.watermark.ink) {
-                            ForEach(PhotoConvertOptions.Watermark.Ink.allCases) { ink in
-                                Text(ink.displayName).tag(ink)
+                        ForEach(templateStore.templates) { template in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(template.name).font(.subheadline.weight(.medium))
+                                    Text(template.settings.style.displayName)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("应用") {
+                                    model.options.watermark = template.settings
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                Button(role: .destructive) {
+                                    templateStore.remove(template)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
                             }
                         }
                     }
                 } header: {
-                    Text("批量水印")
+                    Text("批量水印与模板")
                 } footer: {
-                    Text("署名和时间会直接绘制到导出的图片中；时间优先读取照片原始拍摄时间，读不到时回退为当前时间。不会修改原始照片。")
+                    Text("署名、时间、相机铭牌和 Logo 都会直接绘制到新图片中；时间优先读取原片拍摄时间。模板保存在本机，Logo 图片也只保存在本 App 沙盒。不会修改原始照片。")
+                }
+
+                Section {
+                    TextField("文件名模板", text: $model.options.naming.pattern)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Stepper("起始序号：\(model.options.naming.startIndex)", value: $model.options.naming.startIndex, in: 0...9999)
+                    Picker("序号位数", selection: $model.options.naming.indexPadding) {
+                        Text("1 位").tag(1)
+                        Text("2 位").tag(2)
+                        Text("3 位").tag(3)
+                        Text("4 位").tag(4)
+                    }
+                    Text("可用变量：{index} 序号、{name} 原文件名、{date} 拍摄时间、{kind} 处理类型。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("示例：\(model.options.naming.filename(original: "IMG_1234", index: 0, kind: "watermarked", date: Date(), format: model.options.format))")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("批量文件名")
                 }
 
                 Section {
@@ -1094,6 +1635,15 @@ struct PhotoToolboxView: View {
                     if !assets.isEmpty { model.setAssets(assets) }
                 }
             }
+            .photosPicker(isPresented: $showLogoPicker, selection: $logoPickerItem, matching: .images)
+            .onChange(of: logoPickerItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    let data = try? await newItem.loadTransferable(type: Data.self)
+                    if let data { model.setLogo(data) }
+                    logoPickerItem = nil
+                }
+            }
             .alert("转换提示", isPresented: Binding(
                 get: { model.errorMessage != nil },
                 set: { if !$0 { model.errorMessage = nil } }
@@ -1102,6 +1652,452 @@ struct PhotoToolboxView: View {
             } message: {
                 Text(model.errorMessage ?? "")
             }
+        }
+    }
+}
+
+// MARK: - Stitch and grid tools
+
+enum PhotoLayoutRenderer {
+    enum LayoutError: LocalizedError {
+        case decode
+        case encode
+        case crop
+
+        var errorDescription: String? {
+            switch self {
+            case .decode: return "有图片无法解码，请确认原图已从 iCloud 下载。"
+            case .encode: return "生成图片失败，可尝试减少图片数量或降低输出尺寸。"
+            case .crop: return "切图时无法读取图片裁剪区域。"
+            }
+        }
+    }
+
+    static func stitch(
+        _ dataList: [Data],
+        vertical: Bool,
+        crossEdge: CGFloat,
+        spacingRatio: Double,
+        backgroundWhite: Bool
+    ) throws -> Data {
+        let images = dataList.compactMap { UIImage(data: $0) }
+        guard !images.isEmpty, images.count == dataList.count else { throw LayoutError.decode }
+
+        let spacing = crossEdge * CGFloat(spacingRatio)
+        var canvasWidth: CGFloat
+        var canvasHeight: CGFloat
+
+        if vertical {
+            canvasWidth = crossEdge + spacing * 2
+            canvasHeight = spacing
+            for image in images {
+                let ratio = image.size.height / max(image.size.width, 1)
+                canvasHeight += crossEdge * ratio + spacing
+            }
+        } else {
+            canvasHeight = crossEdge + spacing * 2
+            canvasWidth = spacing
+            for image in images {
+                let ratio = image.size.width / max(image.size.height, 1)
+                canvasWidth += crossEdge * ratio + spacing
+            }
+        }
+
+        let maxCanvasEdge: CGFloat = 12_000
+        let scale = min(1, maxCanvasEdge / max(canvasWidth, canvasHeight))
+        let outputSize = CGSize(width: canvasWidth * scale, height: canvasHeight * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+
+        let renderer = UIGraphicsImageRenderer(size: outputSize, format: format)
+        let rendered = renderer.image { rendererContext in
+            (backgroundWhite ? UIColor.white : UIColor.black).setFill()
+            rendererContext.fill(CGRect(origin: .zero, size: outputSize))
+            rendererContext.cgContext.scaleBy(x: scale, y: scale)
+
+            var offset = spacing
+            for image in images {
+                if vertical {
+                    let drawWidth = crossEdge
+                    let drawHeight = crossEdge * image.size.height / max(image.size.width, 1)
+                    image.draw(in: CGRect(x: spacing, y: offset, width: drawWidth, height: drawHeight))
+                    offset += drawHeight + spacing
+                } else {
+                    let drawHeight = crossEdge
+                    let drawWidth = crossEdge * image.size.width / max(image.size.height, 1)
+                    image.draw(in: CGRect(x: offset, y: spacing, width: drawWidth, height: drawHeight))
+                    offset += drawWidth + spacing
+                }
+            }
+        }
+
+        guard let jpeg = rendered.jpegData(compressionQuality: 0.92) else { throw LayoutError.encode }
+        return jpeg
+    }
+
+    static func gridCells(from data: Data, squareCrop: Bool) throws -> [Data] {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            throw LayoutError.decode
+        }
+        let maxEdge = 4096
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+            kCGImageSourceShouldCache: false
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw LayoutError.decode
+        }
+
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        let cropRect: CGRect
+        if squareCrop {
+            let side = min(width, height)
+            cropRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
+        } else {
+            cropRect = CGRect(x: 0, y: 0, width: width, height: height)
+        }
+
+        guard let cropped = image.cropping(to: cropRect) else { throw LayoutError.crop }
+        let cellWidth = CGFloat(cropped.width) / 3
+        let cellHeight = CGFloat(cropped.height) / 3
+        var result: [Data] = []
+        result.reserveCapacity(9)
+
+        for row in 0..<3 {
+            for column in 0..<3 {
+                let rect = CGRect(
+                    x: CGFloat(column) * cellWidth,
+                    y: CGFloat(row) * cellHeight,
+                    width: cellWidth,
+                    height: cellHeight
+                )
+                guard let cell = cropped.cropping(to: rect) else { throw LayoutError.crop }
+                let uiImage = UIImage(cgImage: cell, scale: 1, orientation: .up)
+                guard let jpeg = uiImage.jpegData(compressionQuality: 0.94) else {
+                    throw LayoutError.encode
+                }
+                result.append(jpeg)
+            }
+        }
+        return result
+    }
+}
+
+@MainActor
+final class PhotoStitchModel: ObservableObject {
+    enum Direction: String, CaseIterable, Identifiable {
+        case vertical
+        case horizontal
+
+        var id: String { rawValue }
+        var displayName: String {
+            switch self {
+            case .vertical: return "竖向长图"
+            case .horizontal: return "横向拼接"
+            }
+        }
+    }
+
+    @Published var assets: [PHAsset] = []
+    @Published var direction: Direction = .vertical
+    @Published var crossEdge: Double = 1600
+    @Published var spacing: Double = 12
+    @Published var whiteBackground = true
+    @Published private(set) var isProcessing = false
+    @Published private(set) var savedCount = 0
+    @Published private(set) var outputURLs: [URL] = []
+    @Published var errorMessage: String?
+
+    func setAssets(_ assets: [PHAsset]) {
+        self.assets = assets
+        savedCount = 0
+        outputURLs = []
+        errorMessage = nil
+    }
+
+    func start() async {
+        guard assets.count >= 2 else {
+            errorMessage = "请至少选择两张照片进行拼接。"
+            return
+        }
+        guard !isProcessing else { return }
+        isProcessing = true
+        defer { isProcessing = false }
+
+        do {
+            let service = PhotoLibraryService()
+            try await service.requireReadWriteAccess()
+            let directory = try TemporaryFiles.newDirectory()
+            let selected = assets
+            let vertical = direction == .vertical
+            let edge = CGFloat(crossEdge)
+            let spacingRatio = spacing / max(crossEdge, 1)
+            let backgroundWhite = whiteBackground
+
+            var dataList: [Data] = []
+            var firstDate: Date?
+            for asset in selected {
+                let loaded = try await service.loadPhotoData(asset)
+                dataList.append(loaded.data)
+                if firstDate == nil { firstDate = asset.creationDate }
+            }
+
+            let result = try await Task.detached(priority: .userInitiated) {
+                try PhotoLayoutRenderer.stitch(
+                    dataList,
+                    vertical: vertical,
+                    crossEdge: edge,
+                    spacingRatio: spacingRatio,
+                    backgroundWhite: backgroundWhite
+                )
+            }.value
+
+            let url = directory.appendingPathComponent(String(format: "stitch-%@.jpg", String(UUID().uuidString.prefix(8))))
+            try result.write(to: url, options: .atomic)
+
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = url.lastPathComponent
+                options.uniformTypeIdentifier = UTType.jpeg.identifier
+                request.addResource(with: .photo, fileURL: url, options: options)
+                request.creationDate = firstDate ?? Date()
+            }
+
+            savedCount = 1
+            outputURLs = [url]
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct PhotoStitchView: View {
+    @StateObject private var model = PhotoStitchModel()
+    @State private var showPicker = false
+
+    var body: some View {
+        Form {
+            Section {
+                Button {
+                    showPicker = true
+                } label: {
+                    Label(model.assets.isEmpty ? "选择多张照片" : "重新选择（已选 \(model.assets.count) 张）",
+                          systemImage: "photo.stack")
+                }
+                if model.assets.count == 1 {
+                    Text("长图拼接建议选择 2 张以上；仍可继续选择。")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Section("拼接方式") {
+                Picker("方向", selection: $model.direction) {
+                    ForEach(PhotoStitchModel.Direction.allCases) { item in
+                        Text(item.displayName).tag(item)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("基准边 \(Int(model.crossEdge)) px")
+                        .font(.subheadline)
+                    Slider(value: $model.crossEdge, in: 720...2400, step: 80)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("间距 \(Int(model.spacing)) px")
+                        .font(.subheadline)
+                    Slider(value: $model.spacing, in: 0...60, step: 2)
+                }
+                Picker("背景", selection: $model.whiteBackground) {
+                    Text("白色").tag(true)
+                    Text("黑色").tag(false)
+                }
+            }
+
+            Section {
+                Button {
+                    Task { await model.start() }
+                } label: {
+                    HStack {
+                        Spacer()
+                        if model.isProcessing {
+                            ProgressView().padding(.trailing, 8)
+                            Text("正在拼接…")
+                        } else {
+                            Label("生成并保存长图", systemImage: "square.and.arrow.down")
+                        }
+                        Spacer()
+                    }
+                }
+                .disabled(model.assets.count < 2 || model.isProcessing)
+            }
+
+            if model.savedCount > 0 {
+                Section {
+                    Label("已保存拼接图", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    ShareLink(items: model.outputURLs) {
+                        Label("分享拼接图", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
+        .navigationTitle("长图拼接")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPicker) {
+            QuickPhotoPicker { assets, message in
+                model.errorMessage = message
+                if !assets.isEmpty { model.setAssets(assets) }
+            }
+        }
+        .alert("拼接提示", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+}
+
+@MainActor
+final class PhotoGridModel: ObservableObject {
+    @Published var asset: PHAsset?
+    @Published var squareCrop = true
+    @Published private(set) var isProcessing = false
+    @Published private(set) var savedCount = 0
+    @Published private(set) var outputURLs: [URL] = []
+    @Published var errorMessage: String?
+
+    func setAssets(_ assets: [PHAsset]) {
+        asset = assets.first
+        savedCount = 0
+        outputURLs = []
+        errorMessage = nil
+        if assets.count > 1 {
+            errorMessage = "九宫格切图一次处理一张，已使用你选择的第一张照片。"
+        }
+    }
+
+    func start() async {
+        guard let asset else {
+            errorMessage = "请先选择一张照片。"
+            return
+        }
+        guard !isProcessing else { return }
+        isProcessing = true
+        defer { isProcessing = false }
+
+        do {
+            let service = PhotoLibraryService()
+            try await service.requireReadWriteAccess()
+            let directory = try TemporaryFiles.newDirectory()
+            let loaded = try await service.loadPhotoData(asset)
+            let shouldCropSquare = squareCrop
+            let cells = try await Task.detached(priority: .userInitiated) {
+                try PhotoLayoutRenderer.gridCells(from: loaded.data, squareCrop: shouldCropSquare)
+            }.value
+
+            var urls: [URL] = []
+            for (index, data) in cells.enumerated() {
+                let url = directory.appendingPathComponent(String(format: "grid-%02d.jpg", index + 1))
+                try data.write(to: url, options: .atomic)
+                urls.append(url)
+            }
+
+            let creationDate = asset.creationDate
+            try await PHPhotoLibrary.shared().performChanges {
+                for url in urls {
+                    let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = url.lastPathComponent
+                    options.uniformTypeIdentifier = UTType.jpeg.identifier
+                    request.addResource(with: .photo, fileURL: url, options: options)
+                    request.creationDate = creationDate ?? Date()
+                }
+            }
+
+            savedCount = urls.count
+            outputURLs = urls
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct PhotoGridView: View {
+    @StateObject private var model = PhotoGridModel()
+    @State private var showPicker = false
+
+    var body: some View {
+        Form {
+            Section {
+                Button {
+                    showPicker = true
+                } label: {
+                    Label(model.asset == nil ? "选择一张照片" : "重新选择照片", systemImage: "crop")
+                }
+                if let asset = model.asset {
+                    Text("已选择 \(asset.pixelWidth)×\(asset.pixelHeight) 照片，将按从左到右、从上到下保存 9 张。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("切图方式") {
+                Toggle("先居中裁剪为正方形", isOn: $model.squareCrop)
+                Text("开启后更适合朋友圈/社交平台九宫格；关闭则按原图比例直接均分为 3×3。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Button {
+                    Task { await model.start() }
+                } label: {
+                    HStack {
+                        Spacer()
+                        if model.isProcessing {
+                            ProgressView().padding(.trailing, 8)
+                            Text("正在切图…")
+                        } else {
+                            Label("生成并保存 9 张", systemImage: "square.grid.3x3")
+                        }
+                        Spacer()
+                    }
+                }
+                .disabled(model.asset == nil || model.isProcessing)
+            }
+
+            if model.savedCount > 0 {
+                Section {
+                    Label("已保存 \(model.savedCount) 张切图", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    ShareLink(items: model.outputURLs) {
+                        Label("分享全部切图", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
+        .navigationTitle("九宫格切图")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPicker) {
+            QuickPhotoPicker { assets, message in
+                if let message { model.errorMessage = message }
+                if !assets.isEmpty { model.setAssets(assets) }
+            }
+        }
+        .alert("切图提示", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
         }
     }
 }
