@@ -704,7 +704,7 @@ struct PhotoToolboxView: View {
                     }
                 }
 
-                Section("输出格式") {
+                Section {
                     Picker("格式", selection: $model.options.format) {
                         ForEach(PhotoConvertOptions.Format.allCases) { format in
                             Text(format.displayName).tag(format)
@@ -722,6 +722,8 @@ struct PhotoToolboxView: View {
                             Text(size.displayName).tag(size)
                         }
                     }
+                } header: {
+                    Text("输出格式")
                 } footer: {
                     Text("缩放和编码在本机完成；转换副本保留拍摄时间与位置，但不会携带摄影风格 MakerNote。需要调色盘的照片请继续使用首页“生成风格副本”。")
                 }
