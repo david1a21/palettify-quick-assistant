@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1A0C4A56E81030817A31DBDA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C48C275D41C2C47B60E90624 /* Foundation.framework */; };
+		2571E1FF7F9B1550085E58D8 /* PhotoIrisEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB02E38B7E379CAAFD01ACC /* PhotoIrisEditView.swift */; };
+		4A4FDC574132C9994414C49B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000006 /* Localizable.xcstrings */; };
+		842701C993D6109B08838881 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* PrivacyInfo.xcprivacy */; };
+		8D36B45B88F3F36FF841F8F2 /* PhotoIrisCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7B8B51432BBEE9DE70598D /* PhotoIrisCore.swift */; };
+		94B0E1C6A4C6ABD7BC1B0612 /* PhotoEditingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A37ABD310D4639578F4AEE /* PhotoEditingViewController.swift */; };
 		B10000000000000000000001 /* AppleBytes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000001 /* AppleBytes.swift */; };
 		B10000000000000000000002 /* BinaryPlist.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000002 /* BinaryPlist.swift */; };
 		B10000000000000000000003 /* ByteBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000003 /* ByteBuffer.swift */; };
@@ -19,13 +25,13 @@
 		B1000000000000000000000A /* LivePhotoAperture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000A /* LivePhotoAperture.swift */; };
 		B1000000000000000000000B /* LivePhotoVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000B /* LivePhotoVideo.swift */; };
 		B1000000000000000000000C /* PeopleDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000C /* PeopleDetection.swift */; };
-		B1000000000000000000009A /* MediaPipeFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000009A /* MediaPipeFaces.swift */; };
-		B1000000000000000000009B /* SharedSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000009B /* SharedSettings.swift */; };
 		B1000000000000000000000D /* RasterImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000D /* RasterImport.swift */; };
 		B1000000000000000000000E /* StyleMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000E /* StyleMaps.swift */; };
 		B1000000000000000000000F /* StylePortError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000F /* StylePortError.swift */; };
 		B10000000000000000000010 /* StylePorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000010 /* StylePorter.swift */; };
 		B10000000000000000000011 /* Texture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000011 /* Texture.swift */; };
+		B1000000000000000000009A /* MediaPipeFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000009A /* MediaPipeFaces.swift */; };
+		B1000000000000000000009B /* SharedSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000009B /* SharedSettings.swift */; };
 		B20000000000000000000001 /* ActivitySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000001 /* ActivitySheet.swift */; };
 		B20000000000000000000002 /* AlbumsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002 /* AlbumsTab.swift */; };
 		B20000000000000000000003 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* AppSettings.swift */; };
@@ -43,25 +49,24 @@
 		B2000000000000000000000F /* ShortcutsIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* ShortcutsIntents.swift */; };
 		B20000000000000000000010 /* StylePortApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000010 /* StylePortApp.swift */; };
 		B20000000000000000000011 /* NativeCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000011 /* NativeCameraView.swift */; };
-		B91514590D49C4356B535F2E /* NativeIrisEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */; };
 		B30000000000000000000001 /* LivePhotoApertureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* LivePhotoApertureTests.swift */; };
 		B30000000000000000000002 /* StylePortCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000002 /* StylePortCoreTests.swift */; };
-		B60000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* ShareViewController.swift */; };
-		B40000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* PrivacyInfo.xcprivacy */; };
 		B40000000000000000000002 /* Profiles in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000001 /* Profiles */; };
-		B40000000000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000002 /* Assets.xcassets */; };
-		B40000000000000000000004 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000003 /* InfoPlist.strings */; };
-		B40000000000000000000005 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000006 /* Localizable.xcstrings */; };
+		B40000000000000000000006 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000006 /* Localizable.xcstrings */; };
+		B40000000000000000000007 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000003 /* InfoPlist.strings */; };
+		B40000000000000000000099 /* Models in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000099 /* Models */; };
 		B50000000000000000000001 /* StylePortCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* StylePortCore.framework */; };
 		B50000000000000000000002 /* StylePortCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* StylePortCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B50000000000000000000003 /* StylePortCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* StylePortCore.framework */; };
 		B50000000000000000000004 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001 /* XCTest.framework */; };
 		B50000000000000000000005 /* StylePortCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* StylePortCore.framework */; };
 		B50000000000000000000006 /* PalettifyShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* PalettifyShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B40000000000000000000006 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000006 /* Localizable.xcstrings */; };
-		B40000000000000000000007 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000003 /* InfoPlist.strings */; };
-		B40000000000000000000099 /* Models in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000099 /* Models */; };
 		B50000000000000000000099 /* MediaPipeTasksVision in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = D90000000000000000000002 /* MediaPipeTasksVision */; };
+		B60000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* ShareViewController.swift */; };
+		B91514590D49C4356B535F2E /* NativeIrisEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */; };
+		D6931FE26F4083F1C6A905DC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000002 /* Assets.xcassets */; };
+		DDA7A96629BD59FEC5EDD617 /* PalettifyPhotoEdit.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 297FD2C594C4FCF15F1F26B3 /* PalettifyPhotoEdit.appex */; };
+		F924980174B71FCB91A762C5 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000003 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -93,6 +98,13 @@
 			remoteGlobalIDString = 500000000000000000000004;
 			remoteInfo = PalettifyShare;
 		};
+		A65E7712F6E7196B5EBD0DAB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 800000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 75D228D4E713553792638AAB;
+			remoteInfo = PalettifyPhotoEdit;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -114,6 +126,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B50000000000000000000006 /* PalettifyShare.appex in Embed Foundation Extensions */,
+				DDA7A96629BD59FEC5EDD617 /* PalettifyPhotoEdit.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -121,25 +134,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		C00000000000000000000001 /* AppleBytes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleBytes.swift; sourceTree = "<group>"; };
-		C00000000000000000000002 /* BinaryPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinaryPlist.swift; sourceTree = "<group>"; };
-		C00000000000000000000003 /* ByteBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteBuffer.swift; sourceTree = "<group>"; };
-		C00000000000000000000004 /* DonorProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DonorProfile.swift; sourceTree = "<group>"; };
-		C00000000000000000000005 /* Exif.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exif.swift; sourceTree = "<group>"; };
-		C00000000000000000000006 /* Graft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Graft.swift; sourceTree = "<group>"; };
-		C00000000000000000000007 /* HEIF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HEIF.swift; sourceTree = "<group>"; };
-		C00000000000000000000008 /* ISOBoxes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ISOBoxes.swift; sourceTree = "<group>"; };
-		C00000000000000000000009 /* LinearThumbnailEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinearThumbnailEncoder.swift; sourceTree = "<group>"; };
-		C0000000000000000000000A /* LivePhotoAperture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoAperture.swift; sourceTree = "<group>"; };
-		C0000000000000000000000B /* LivePhotoVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoVideo.swift; sourceTree = "<group>"; };
-		C0000000000000000000000C /* PeopleDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleDetection.swift; sourceTree = "<group>"; };
-		C0000000000000000000009A /* MediaPipeFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPipeFaces.swift; sourceTree = "<group>"; };
-		C0000000000000000000009B /* SharedSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedSettings.swift; sourceTree = "<group>"; };
-		C0000000000000000000000D /* RasterImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RasterImport.swift; sourceTree = "<group>"; };
-		C0000000000000000000000E /* StyleMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleMaps.swift; sourceTree = "<group>"; };
-		C0000000000000000000000F /* StylePortError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortError.swift; sourceTree = "<group>"; };
-		C00000000000000000000010 /* StylePorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePorter.swift; sourceTree = "<group>"; };
-		C00000000000000000000011 /* Texture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Texture.swift; sourceTree = "<group>"; };
+		14A37ABD310D4639578F4AEE /* PhotoEditingViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoEditingViewController.swift; sourceTree = "<group>"; };
+		297FD2C594C4FCF15F1F26B3 /* PalettifyPhotoEdit.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PalettifyPhotoEdit.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000001 /* ActivitySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySheet.swift; sourceTree = "<group>"; };
 		A00000000000000000000002 /* AlbumsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumsTab.swift; sourceTree = "<group>"; };
 		A00000000000000000000003 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -157,32 +153,110 @@
 		A0000000000000000000000F /* ShortcutsIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsIntents.swift; sourceTree = "<group>"; };
 		A00000000000000000000010 /* StylePortApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortApp.swift; sourceTree = "<group>"; };
 		A00000000000000000000011 /* NativeCameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCameraView.swift; sourceTree = "<group>"; };
+		A10000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeIrisEditorView.swift; sourceTree = "<group>"; };
+		AEB02E38B7E379CAAFD01ACC /* PhotoIrisEditView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoIrisEditView.swift; sourceTree = "<group>"; };
+		C00000000000000000000001 /* AppleBytes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleBytes.swift; sourceTree = "<group>"; };
+		C00000000000000000000002 /* BinaryPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinaryPlist.swift; sourceTree = "<group>"; };
+		C00000000000000000000003 /* ByteBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteBuffer.swift; sourceTree = "<group>"; };
+		C00000000000000000000004 /* DonorProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DonorProfile.swift; sourceTree = "<group>"; };
+		C00000000000000000000005 /* Exif.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exif.swift; sourceTree = "<group>"; };
+		C00000000000000000000006 /* Graft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Graft.swift; sourceTree = "<group>"; };
+		C00000000000000000000007 /* HEIF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HEIF.swift; sourceTree = "<group>"; };
+		C00000000000000000000008 /* ISOBoxes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ISOBoxes.swift; sourceTree = "<group>"; };
+		C00000000000000000000009 /* LinearThumbnailEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinearThumbnailEncoder.swift; sourceTree = "<group>"; };
+		C0000000000000000000000A /* LivePhotoAperture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoAperture.swift; sourceTree = "<group>"; };
+		C0000000000000000000000B /* LivePhotoVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoVideo.swift; sourceTree = "<group>"; };
+		C0000000000000000000000C /* PeopleDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleDetection.swift; sourceTree = "<group>"; };
+		C0000000000000000000000D /* RasterImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RasterImport.swift; sourceTree = "<group>"; };
+		C0000000000000000000000E /* StyleMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleMaps.swift; sourceTree = "<group>"; };
+		C0000000000000000000000F /* StylePortError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortError.swift; sourceTree = "<group>"; };
+		C00000000000000000000010 /* StylePorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePorter.swift; sourceTree = "<group>"; };
+		C00000000000000000000011 /* Texture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Texture.swift; sourceTree = "<group>"; };
+		C0000000000000000000009A /* MediaPipeFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPipeFaces.swift; sourceTree = "<group>"; };
+		C0000000000000000000009B /* SharedSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedSettings.swift; sourceTree = "<group>"; };
+		C48C275D41C2C47B60E90624 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		D00000000000000000000001 /* LivePhotoApertureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoApertureTests.swift; sourceTree = "<group>"; };
 		D00000000000000000000002 /* StylePortCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortCoreTests.swift; sourceTree = "<group>"; };
 		D10000000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
-		A10000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E00000000000000000000001 /* Profiles */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Profiles; sourceTree = "<group>"; };
 		E00000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		E00000000000000000000006 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E00000000000000000000004 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		E00000000000000000000005 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		E00000000000000000000006 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		E00000000000000000000099 /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
+		EE7B8B51432BBEE9DE70598D /* PhotoIrisCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoIrisCore.swift; sourceTree = "<group>"; };
 		F00000000000000000000001 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		F10000000000000000000001 /* StylePortCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = StylePortCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000002 /* StylePort.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StylePort.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000003 /* StylePortCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StylePortCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000004 /* PalettifyShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PalettifyShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		E00000000000000000000099 /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		300000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B50000000000000000000099 /* MediaPipeTasksVision in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
-		300000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B50000000000000000000001 /* StylePortCore.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
-		300000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B50000000000000000000003 /* StylePortCore.framework in Frameworks */, B50000000000000000000004 /* XCTest.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
-		300000000000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B50000000000000000000005 /* StylePortCore.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		300000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B50000000000000000000099 /* MediaPipeTasksVision in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		300000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B50000000000000000000001 /* StylePortCore.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		300000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B50000000000000000000003 /* StylePortCore.framework in Frameworks */,
+				B50000000000000000000004 /* XCTest.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		300000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B50000000000000000000005 /* StylePortCore.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ED5E4FA7F17D1BA05F07EF3D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A0C4A56E81030817A31DBDA /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		41139D223ADE60E5E2A70099 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				C48C275D41C2C47B60E90624 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		A1240EBDC085CF2D1DEEF64B /* PhotoEditExtension */ = {
+			isa = PBXGroup;
+			children = (
+				14A37ABD310D4639578F4AEE /* PhotoEditingViewController.swift */,
+				AEB02E38B7E379CAAFD01ACC /* PhotoIrisEditView.swift */,
+				EE7B8B51432BBEE9DE70598D /* PhotoIrisCore.swift */,
+			);
+			name = PhotoEditExtension;
+			path = Sources/PhotoEditExtension;
+			sourceTree = "<group>";
+		};
 		A20000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
@@ -190,9 +264,10 @@
 				A20000000000000000000003 /* StylePortApp */,
 				A20000000000000000000008 /* ShareExtension */,
 				A20000000000000000000004 /* Resources */,
-				A20000000000000000000005 /* Tests */,
+				A20000000000000000000005 /* StylePortCoreTests */,
 				A20000000000000000000006 /* Frameworks */,
 				A20000000000000000000007 /* Products */,
+				A1240EBDC085CF2D1DEEF64B /* PhotoEditExtension */,
 			);
 			sourceTree = "<group>";
 		};
@@ -260,7 +335,7 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
-		A20000000000000000000005 /* Tests */ = {
+		A20000000000000000000005 /* StylePortCoreTests */ = {
 			isa = PBXGroup;
 			children = (
 				D00000000000000000000001 /* LivePhotoApertureTests.swift */,
@@ -269,18 +344,11 @@
 			path = Tests/StylePortCoreTests;
 			sourceTree = "<group>";
 		};
-		A20000000000000000000008 /* ShareExtension */ = {
-			isa = PBXGroup;
-			children = (
-				D10000000000000000000001 /* ShareViewController.swift */,
-			);
-			path = Sources/ShareExtension;
-			sourceTree = "<group>";
-		};
 		A20000000000000000000006 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000001 /* XCTest.framework */,
+				41139D223ADE60E5E2A70099 /* iOS */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -292,8 +360,17 @@
 				F10000000000000000000002 /* StylePort.app */,
 				F10000000000000000000003 /* StylePortCoreTests.xctest */,
 				F10000000000000000000004 /* PalettifyShare.appex */,
+				297FD2C594C4FCF15F1F26B3 /* PalettifyPhotoEdit.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A20000000000000000000008 /* ShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000001 /* ShareViewController.swift */,
+			);
+			path = Sources/ShareExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -307,8 +384,10 @@
 				300000000000000000000001 /* Frameworks */,
 				200000000000000000000001 /* Resources */,
 			);
-			buildRules = ();
-			dependencies = ();
+			buildRules = (
+			);
+			dependencies = (
+			);
 			name = StylePortCore;
 			packageProductDependencies = (
 				D90000000000000000000002 /* MediaPipeTasksVision */,
@@ -323,12 +402,17 @@
 			buildPhases = (
 				100000000000000000000002 /* Sources */,
 				300000000000000000000002 /* Frameworks */,
-				200000000000000000000002 /* Resources */,
 				400000000000000000000001 /* Embed Frameworks */,
 				400000000000000000000002 /* Embed Foundation Extensions */,
+				7012F17B95381C26E537AAD0 /* Resources */,
 			);
-			buildRules = ();
-			dependencies = (900000000000000000000003 /* PBXTargetDependency */, 900000000000000000000008 /* PBXTargetDependency */, );
+			buildRules = (
+			);
+			dependencies = (
+				900000000000000000000003 /* PBXTargetDependency */,
+				900000000000000000000008 /* PBXTargetDependency */,
+				035CF8764F19BA66A25B2D2E /* PBXTargetDependency */,
+			);
 			name = StylePort;
 			productName = StylePort;
 			productReference = F10000000000000000000002 /* StylePort.app */;
@@ -342,8 +426,11 @@
 				300000000000000000000003 /* Frameworks */,
 				200000000000000000000003 /* Resources */,
 			);
-			buildRules = ();
-			dependencies = (900000000000000000000004 /* PBXTargetDependency */, );
+			buildRules = (
+			);
+			dependencies = (
+				900000000000000000000004 /* PBXTargetDependency */,
+			);
 			name = StylePortCoreTests;
 			productName = StylePortCoreTests;
 			productReference = F10000000000000000000003 /* StylePortCoreTests.xctest */;
@@ -357,11 +444,31 @@
 				300000000000000000000004 /* Frameworks */,
 				200000000000000000000004 /* Resources */,
 			);
-			buildRules = ();
-			dependencies = (900000000000000000000006 /* PBXTargetDependency */, );
+			buildRules = (
+			);
+			dependencies = (
+				900000000000000000000006 /* PBXTargetDependency */,
+			);
 			name = PalettifyShare;
 			productName = PalettifyShare;
 			productReference = F10000000000000000000004 /* PalettifyShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		75D228D4E713553792638AAB /* PalettifyPhotoEdit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BF9F81EA1B200EB9E911C282 /* Build configuration list for PBXNativeTarget "PalettifyPhotoEdit" */;
+			buildPhases = (
+				FD86D60251082DF26B4EFE49 /* Sources */,
+				ED5E4FA7F17D1BA05F07EF3D /* Frameworks */,
+				A7A162A4B5971F215FFE4CAC /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PalettifyPhotoEdit;
+			productName = PalettifyPhotoEdit;
+			productReference = 297FD2C594C4FCF15F1F26B3 /* PalettifyPhotoEdit.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -374,21 +481,33 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					500000000000000000000001 = {CreatedOnToolsVersion = 16.0; };
-					500000000000000000000002 = {CreatedOnToolsVersion = 16.0; };
-					500000000000000000000003 = {CreatedOnToolsVersion = 16.0; };
-					500000000000000000000004 = {CreatedOnToolsVersion = 16.0; };
+					500000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					500000000000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					500000000000000000000003 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					500000000000000000000004 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 				};
 			};
 			buildConfigurationList = 700000000000000000000001 /* Build configuration list for PBXProject "StylePort" */;
 			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = A20000000000000000000001;
 			packageReferences = (
 				D90000000000000000000001 /* XCRemoteSwiftPackageReference "mediapipe" */,
 			);
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (en, Base, "zh-Hans", );
-			mainGroup = A20000000000000000000001;
 			productRefGroup = A20000000000000000000007 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -397,14 +516,55 @@
 				500000000000000000000002 /* StylePort */,
 				500000000000000000000003 /* StylePortCoreTests */,
 				500000000000000000000004 /* PalettifyShare */,
+				75D228D4E713553792638AAB /* PalettifyPhotoEdit */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		200000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B40000000000000000000002 /* Profiles in Resources */, B40000000000000000000099 /* Models in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		200000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		200000000000000000000004 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B40000000000000000000006 /* Localizable.xcstrings in Resources */, B40000000000000000000007 /* InfoPlist.strings in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		200000000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B40000000000000000000002 /* Profiles in Resources */,
+				B40000000000000000000099 /* Models in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		200000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		200000000000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B40000000000000000000006 /* Localizable.xcstrings in Resources */,
+				B40000000000000000000007 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7012F17B95381C26E537AAD0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				842701C993D6109B08838881 /* PrivacyInfo.xcprivacy in Resources */,
+				D6931FE26F4083F1C6A905DC /* Assets.xcassets in Resources */,
+				4A4FDC574132C9994414C49B /* Localizable.xcstrings in Resources */,
+				F924980174B71FCB91A762C5 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7A162A4B5971F215FFE4CAC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -476,13 +636,45 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FD86D60251082DF26B4EFE49 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				94B0E1C6A4C6ABD7BC1B0612 /* PhotoEditingViewController.swift in Sources */,
+				2571E1FF7F9B1550085E58D8 /* PhotoIrisEditView.swift in Sources */,
+				8D36B45B88F3F36FF841F8F2 /* PhotoIrisCore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		900000000000000000000003 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 500000000000000000000001 /* StylePortCore */; targetProxy = 900000000000000000000001 /* PBXContainerItemProxy */; };
-		900000000000000000000004 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 500000000000000000000001 /* StylePortCore */; targetProxy = 900000000000000000000002 /* PBXContainerItemProxy */; };
-		900000000000000000000006 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 500000000000000000000001 /* StylePortCore */; targetProxy = 900000000000000000000005 /* PBXContainerItemProxy */; };
-		900000000000000000000008 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 500000000000000000000004 /* PalettifyShare */; targetProxy = 900000000000000000000007 /* PBXContainerItemProxy */; };
+		035CF8764F19BA66A25B2D2E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PalettifyPhotoEdit;
+			target = 75D228D4E713553792638AAB /* PalettifyPhotoEdit */;
+			targetProxy = A65E7712F6E7196B5EBD0DAB /* PBXContainerItemProxy */;
+		};
+		900000000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 500000000000000000000001 /* StylePortCore */;
+			targetProxy = 900000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		900000000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 500000000000000000000001 /* StylePortCore */;
+			targetProxy = 900000000000000000000002 /* PBXContainerItemProxy */;
+		};
+		900000000000000000000006 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 500000000000000000000001 /* StylePortCore */;
+			targetProxy = 900000000000000000000005 /* PBXContainerItemProxy */;
+		};
+		900000000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 500000000000000000000004 /* PalettifyShare */;
+			targetProxy = 900000000000000000000007 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
@@ -498,6 +690,61 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		351830C8D5733F52D53E46D7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Sources/PhotoEditExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.photoedit;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		38576045383E19E565AA5EA8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Sources/PhotoEditExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.photoedit;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		600000000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -533,15 +780,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEFINES_MODULE = YES;
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
-				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.7.5;
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.core;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -555,15 +806,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEFINES_MODULE = YES;
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
-				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.7.5;
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.core;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -580,13 +835,13 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Sources/StylePortApp/Palettify.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/StylePortApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Palettify saves the styled photos to your library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Palettify reads the original HEIC and Live Photo video of the photos you style, and replaces them when you ask it to.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -594,8 +849,11 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.7.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -613,13 +871,13 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Sources/StylePortApp/Palettify.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/StylePortApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Palettify saves the styled photos to your library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Palettify reads the original HEIC and Live Photo video of the photos you style, and replaces them when you ask it to.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -627,8 +885,11 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.7.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -678,14 +939,18 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Sources/ShareExtension/PalettifyShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/ShareExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Palettify saves the styled photos to your library.";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 0.7.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -701,14 +966,18 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Sources/ShareExtension/PalettifyShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/ShareExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Palettify;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Palettify saves the styled photos to your library.";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 0.7.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nathanhanapps.styleport.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -722,11 +991,60 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		700000000000000000000001 /* Build configuration list for PBXProject "StylePort" */ = {isa = XCConfigurationList; buildConfigurations = (600000000000000000000001 /* Debug */, 600000000000000000000002 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		700000000000000000000002 /* Build configuration list for PBXNativeTarget "StylePortCore" */ = {isa = XCConfigurationList; buildConfigurations = (600000000000000000000003 /* Debug */, 600000000000000000000004 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		700000000000000000000003 /* Build configuration list for PBXNativeTarget "StylePort" */ = {isa = XCConfigurationList; buildConfigurations = (600000000000000000000005 /* Debug */, 600000000000000000000006 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		700000000000000000000004 /* Build configuration list for PBXNativeTarget "StylePortCoreTests" */ = {isa = XCConfigurationList; buildConfigurations = (600000000000000000000007 /* Debug */, 600000000000000000000008 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		700000000000000000000005 /* Build configuration list for PBXNativeTarget "PalettifyShare" */ = {isa = XCConfigurationList; buildConfigurations = (600000000000000000000009 /* Debug */, 60000000000000000000000A /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		700000000000000000000001 /* Build configuration list for PBXProject "StylePort" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				600000000000000000000001 /* Debug */,
+				600000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		700000000000000000000002 /* Build configuration list for PBXNativeTarget "StylePortCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				600000000000000000000003 /* Debug */,
+				600000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		700000000000000000000003 /* Build configuration list for PBXNativeTarget "StylePort" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				600000000000000000000005 /* Debug */,
+				600000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		700000000000000000000004 /* Build configuration list for PBXNativeTarget "StylePortCoreTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				600000000000000000000007 /* Debug */,
+				600000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		700000000000000000000005 /* Build configuration list for PBXNativeTarget "PalettifyShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				600000000000000000000009 /* Debug */,
+				60000000000000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BF9F81EA1B200EB9E911C282 /* Build configuration list for PBXNativeTarget "PalettifyPhotoEdit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				351830C8D5733F52D53E46D7 /* Release */,
+				38576045383E19E565AA5EA8 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */

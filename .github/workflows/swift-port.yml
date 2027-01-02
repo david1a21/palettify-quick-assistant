@@ -58,6 +58,7 @@ jobs:
           app="$RUNNER_TEMP/StylePort-iOS/Build/Products/Release-iphoneos/StylePort.app"
           for fw in "$app"/Frameworks/*.framework; do codesign -f -s - "$fw"; done
           codesign -f -s - --entitlements Sources/ShareExtension/PalettifyShare.entitlements "$app/PlugIns/PalettifyShare.appex"
+          codesign -f -s - "$app/PlugIns/PalettifyPhotoEdit.appex"
           codesign -f -s - --entitlements Sources/StylePortApp/Palettify.entitlements "$app"
           codesign -d --entitlements - "$app" | grep -q application-groups
       - name: Package unsigned app bundles
@@ -80,9 +81,11 @@ jobs:
       - name: Verify packaged app identity
         run: |
           app="$RUNNER_TEMP/StylePort-iOS/Build/Products/Release-iphoneos/StylePort.app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "0.7.5"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "9"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "0.7.6"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "10"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = "Palettify"
+          test -d "$app/PlugIns/PalettifyPhotoEdit.appex"
+          /usr/libexec/PlistBuddy -c 'Print NSExtension:NSExtensionPointIdentifier' "$app/PlugIns/PalettifyPhotoEdit.appex/Info.plist" | grep -q com.apple.photo-editing
       - name: Upload unsigned iOS and iPadOS Simulator app
         if: ${{ !startsWith(github.ref, 'refs/tags/ios-v') }}
         uses: actions/upload-artifact@v7
