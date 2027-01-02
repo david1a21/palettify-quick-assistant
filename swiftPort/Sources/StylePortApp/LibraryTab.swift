@@ -191,7 +191,7 @@ struct QuickStartTab: View {
                     Button {
                         showCamera = true
                     } label: {
-                        Label("原生相机", systemImage: "camera.fill")
+                        Label("相机", systemImage: "camera.fill")
                     }
                     .accessibilityHint("拍照并自动写入摄影风格")
                 }
@@ -267,10 +267,10 @@ struct QuickStartTab: View {
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("原生相机")
+                        Text("相机")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
-                        Text("拍完立刻写入苹果摄影风格，直接存相册")
+                        Text("实况 · 比例 · 曝光 · 滤镜，拍完自动写入摄影风格")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1)
