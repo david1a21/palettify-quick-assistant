@@ -42,6 +42,7 @@
 		B2000000000000000000000E /* SettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000E /* SettingsTab.swift */; };
 		B2000000000000000000000F /* ShortcutsIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* ShortcutsIntents.swift */; };
 		B20000000000000000000010 /* StylePortApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000010 /* StylePortApp.swift */; };
+		B20000000000000000000011 /* NativeCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000011 /* NativeCameraView.swift */; };
 		B91514590D49C4356B535F2E /* NativeIrisEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */; };
 		B30000000000000000000001 /* LivePhotoApertureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000001 /* LivePhotoApertureTests.swift */; };
 		B30000000000000000000002 /* StylePortCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000002 /* StylePortCoreTests.swift */; };
@@ -155,6 +156,7 @@
 		A0000000000000000000000E /* SettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTab.swift; sourceTree = "<group>"; };
 		A0000000000000000000000F /* ShortcutsIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsIntents.swift; sourceTree = "<group>"; };
 		A00000000000000000000010 /* StylePortApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortApp.swift; sourceTree = "<group>"; };
+		A00000000000000000000011 /* NativeCameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCameraView.swift; sourceTree = "<group>"; };
 		A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeIrisEditorView.swift; sourceTree = "<group>"; };
 		D00000000000000000000001 /* LivePhotoApertureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoApertureTests.swift; sourceTree = "<group>"; };
 		D00000000000000000000002 /* StylePortCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePortCoreTests.swift; sourceTree = "<group>"; };
@@ -239,6 +241,7 @@
 				A0000000000000000000000E /* SettingsTab.swift */,
 				A0000000000000000000000F /* ShortcutsIntents.swift */,
 				A00000000000000000000010 /* StylePortApp.swift */,
+				A00000000000000000000011 /* NativeCameraView.swift */,
 				A433BD795D93344DF8BD5053 /* NativeIrisEditorView.swift */,
 				A10000000000000000000001 /* PrivacyInfo.xcprivacy */,
 			);
@@ -451,6 +454,7 @@
 				B2000000000000000000000E /* SettingsTab.swift in Sources */,
 				B2000000000000000000000F /* ShortcutsIntents.swift in Sources */,
 				B20000000000000000000010 /* StylePortApp.swift in Sources */,
+				B20000000000000000000011 /* NativeCameraView.swift in Sources */,
 				B91514590D49C4356B535F2E /* NativeIrisEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

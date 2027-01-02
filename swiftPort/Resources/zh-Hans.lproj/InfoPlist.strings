@@ -3,3 +3,4 @@
 "CFBundleName" = "调色盘助手";
 "NSPhotoLibraryUsageDescription" = "“调色盘助手”读取你选择的照片的 HEIC 原图和实况照片视频。";
 "NSPhotoLibraryAddUsageDescription" = "“调色盘助手”把加好风格的照片保存到你的图库。";
+"NSCameraUsageDescription" = "“调色盘助手”使用内置原生相机拍摄，并将苹果摄影风格写入照片。";

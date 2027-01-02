@@ -1,3 +1,4 @@
 /* App name under the icon */
 "CFBundleDisplayName" = "Palettify";
 "CFBundleName" = "Palettify";
+"NSCameraUsageDescription" = "Palettify uses the built-in native camera to take photos and write Apple Photographic Styles into them.";

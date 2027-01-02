@@ -62,7 +62,7 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Palettify reads the original HEIC and Live Photo video of the photos you style, and replaces them when you ask it to.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Palettify saves the styled photos to your library.
-        INFOPLIST_KEY_NSCameraUsageDescription: Used to capture photos inside the built-in Iris editor.
+        INFOPLIST_KEY_NSCameraUsageDescription: Used to capture photos with the built-in native camera, which writes Apple Photographic Styles, and inside the built-in Iris editor.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Used when recording video clips inside the built-in Iris editor.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES

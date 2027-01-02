@@ -126,6 +126,7 @@ struct QuickStartTab: View {
     @State private var message: String?
     @State private var showToolbox = false
     @State private var showIris = false
+    @State private var showCamera = false
 
     private var jobs: [PortJob] {
         queue.jobs.filter { batchIDs.contains($0.id) }
@@ -185,6 +186,16 @@ struct QuickStartTab: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("一键调色盘")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showCamera = true
+                    } label: {
+                        Label("原生相机", systemImage: "camera.fill")
+                    }
+                    .accessibilityHint("拍照并自动写入摄影风格")
+                }
+            }
         }
         .sheet(isPresented: $showPicker) {
             QuickPhotoPicker { assets, pickerMessage in
@@ -200,6 +211,9 @@ struct QuickStartTab: View {
             NavigationStack {
                 NativeIrisEditorView()
             }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            NativeCameraView()
         }
         .alert("提示", isPresented: Binding(
             get: { message != nil },
@@ -230,6 +244,66 @@ struct QuickStartTab: View {
 
     private var actionCard: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Button {
+                showCamera = true
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.99, green: 0.58, blue: 0.26),
+                                        Color(red: 0.88, green: 0.28, blue: 0.34)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("原生相机")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                        Text("拍完立刻写入苹果摄影风格，直接存相册")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.24, green: 0.16, blue: 0.33),
+                                    Color(red: 0.10, green: 0.07, blue: 0.17)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .stroke(.white.opacity(0.09), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+
             Button(action: primaryAction) {
                 HStack {
                     Spacer()

@@ -6,7 +6,7 @@
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>用于在 Iris 调色盘中拍摄照片并进行实时调色。</string>
+	<string>用于内置原生相机拍摄照片并写入苹果摄影风格，以及在 Iris 调色盘中拍摄。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于在 Iris 调色盘中录制带声音的视频片段。</string>
 	<!-- iOS 26 continued-processing tasks: a batch keeps running, with system progress, after
