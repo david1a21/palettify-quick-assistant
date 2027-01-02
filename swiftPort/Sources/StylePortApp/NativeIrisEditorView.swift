@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import Photos
 import PhotosUI
 import StylePortCore
@@ -30,6 +31,8 @@ struct NativeIrisEditorView: View {
     @State private var toast: String?
     @State private var previewTask: Task<Void, Never>?
     @State private var thumbnailTask: Task<Void, Never>?
+    /// 默认全分辨率保存；仅在用户手动开启时走实验性的摄影风格注入（约 12MP 兼容结构）。
+    @AppStorage("palettify.iris.injectStyleOnSave") private var injectStyleOnSave = false
 
     private enum EditorTab: Hashable {
         case palette
@@ -226,6 +229,23 @@ struct NativeIrisEditorView: View {
                 filterStrip
             case .adjustments:
                 adjustmentPanel
+            }
+
+            VStack(spacing: 3) {
+                Toggle(isOn: $injectStyleOnSave) {
+                    Text("注入苹果摄影风格（实验）")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+
+                if injectStyleOnSave {
+                    Text("将转为约 12MP 兼容 HEIC 以尝试让系统相册识别风格调节；关闭则按原图像素全分辨率保存。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
 
             Button {
@@ -516,6 +536,7 @@ struct NativeIrisEditorView: View {
         let analyzePhoto = AppSettings.analyzePhoto
         let addTexture = AppSettings.texture
         let detectPeople = AppSettings.detectPeople
+        let injectStyle = injectStyleOnSave
 
         let encoded = await Task.detached(priority: .userInitiated) {
             IrisHEICExporter.export(
@@ -525,7 +546,8 @@ struct NativeIrisEditorView: View {
                 originalData: originalData,
                 analyzePhoto: analyzePhoto,
                 addTexture: addTexture,
-                detectPeople: detectPeople
+                detectPeople: detectPeople,
+                injectStyle: injectStyle
             )
         }.value
 
@@ -547,7 +569,7 @@ struct NativeIrisEditorView: View {
                 let request = PHAssetCreationRequest.forAsset()
                 let options = PHAssetResourceCreationOptions()
                 let stamp = Int(Date().timeIntervalSince1970)
-                options.originalFilename = "Iris-Styled-\(stamp).\(encoded.fileExtension.uppercased())"
+                options.originalFilename = "Iris-\(stamp).\(encoded.fileExtension.uppercased())"
                 options.uniformTypeIdentifier = encoded.typeIdentifier
                 request.addResource(with: .photo, data: encoded.data, options: options)
             }
@@ -568,7 +590,7 @@ struct NativeIrisEditorView: View {
     private func writeTemporaryFile(_ data: Data, fileExtension: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
         let url = directory.appendingPathComponent(
-            "Iris-Styled-\(Int(Date().timeIntervalSince1970)).\(fileExtension)"
+            "Iris-\(Int(Date().timeIntervalSince1970)).\(fileExtension)"
         )
         try data.write(to: url, options: .atomic)
         return url
@@ -597,7 +619,8 @@ enum IrisHEICExporter {
         originalData: Data?,
         analyzePhoto: Bool,
         addTexture: Bool,
-        detectPeople: Bool
+        detectPeople: Bool,
+        injectStyle: Bool
     ) -> Output? {
         guard let cgImage = NativeIrisRenderer.render(
             image,
@@ -608,6 +631,65 @@ enum IrisHEICExporter {
             return nil
         }
 
+        if injectStyle {
+            return exportInjected(
+                cgImage: cgImage,
+                originalData: originalData,
+                analyzePhoto: analyzePhoto,
+                addTexture: addTexture,
+                detectPeople: detectPeople,
+                image: image,
+                filter: filter,
+                settings: settings
+            )
+        }
+        return exportFullResolution(cgImage, image: image, filter: filter, settings: settings)
+    }
+
+    /// 默认路径：系统 HEIC 编码器按原图像素输出，不经过风格注入用的分块缩放网格；
+    /// 设备无法编码 HEIC 时回退全分辨率 JPEG。
+    private static func exportFullResolution(
+        _ cgImage: CGImage,
+        image: UIImage,
+        filter: NativeIrisFilter,
+        settings: NativeIrisSettings
+    ) -> Output? {
+        if let heic = encode(cgImage, typeIdentifier: UTType.heic.identifier as CFString, quality: 0.95) {
+            return Output(
+                data: heic,
+                fileExtension: "heic",
+                typeIdentifier: UTType.heic.identifier,
+                injected: false,
+                userMessage: "已保存全分辨率 HEIC"
+            )
+        }
+        if let jpeg = NativeIrisRenderer.jpegData(
+            image, filter: filter, settings: settings, compressionQuality: 0.95
+        ) {
+            return Output(
+                data: jpeg,
+                fileExtension: "jpg",
+                typeIdentifier: UTType.jpeg.identifier,
+                injected: false,
+                userMessage: "已保存全分辨率 JPEG"
+            )
+        }
+        return nil
+    }
+
+    /// 实验路径：先转成约 12MP 的 iPhone 形态 HEIC（RasterImport 的分块/缩略图/Exif 结构是
+    /// StylePorter 移植风格 item 的前提），再写入摄影风格数据。任一步失败都回退到普通编码，
+    /// 保证调色结果不会丢。
+    private static func exportInjected(
+        cgImage: CGImage,
+        originalData: Data?,
+        analyzePhoto: Bool,
+        addTexture: Bool,
+        detectPeople: Bool,
+        image: UIImage,
+        filter: NativeIrisFilter,
+        settings: NativeIrisSettings
+    ) -> Output? {
         do {
             // source 只用于抽取原始 EXIF（相机/日期/位置），像素以调色后的 cgImage 为准。
             let baseHEIC = try RasterImport.heic(
@@ -627,8 +709,8 @@ enum IrisHEICExporter {
             do {
                 let result = try StylePorter().patch(baseHEIC, options: options)
                 let message = result.report.addedTexture
-                    ? "已保存为摄影风格 HEIC（含纹理）"
-                    : "已保存为摄影风格 HEIC"
+                    ? "已注入摄影风格 HEIC（含纹理，约 12MP）"
+                    : "已注入摄影风格 HEIC（约 12MP）"
                 return Output(
                     data: result.data,
                     fileExtension: "heic",
@@ -647,23 +729,25 @@ enum IrisHEICExporter {
                 )
             }
         } catch {
-            // 该设备无法编码 HEIC 时，回退全分辨率 JPEG。
-            guard let jpeg = NativeIrisRenderer.jpegData(
-                image,
-                filter: filter,
-                settings: settings,
-                compressionQuality: 0.95
-            ) else {
-                return nil
-            }
-            return Output(
-                data: jpeg,
-                fileExtension: "jpg",
-                typeIdentifier: UTType.jpeg.identifier,
-                injected: false,
-                userMessage: "已保存为 JPEG（本机 HEIC 编码不可用）"
-            )
+            // 转换层不可用（含本机 HEIC 编码失败）时，回退全分辨率普通编码。
+            return exportFullResolution(cgImage, image: image, filter: filter, settings: settings)
         }
+    }
+
+    private static func encode(
+        _ cgImage: CGImage,
+        typeIdentifier: CFString,
+        quality: CGFloat
+    ) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, typeIdentifier, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, cgImage, [
+            kCGImageDestinationLossyCompressionQuality: quality
+        ] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 }
 
