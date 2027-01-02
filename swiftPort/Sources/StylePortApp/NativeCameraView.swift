@@ -252,7 +252,7 @@ final class NativeCameraModel: NSObject, ObservableObject {
                 self.photoOutput.maxPhotoQualityPrioritization = .quality
                 self.limitPhotoDimensions()
                 if self.photoOutput.isLivePhotoCaptureSupported {
-                    self.photoOutput.isLivePhotoCaptureEnabled = true
+                    self.setOutputLivePhotoEnabled(false)
                     liveSupported = true
                 }
             }
@@ -324,7 +324,7 @@ final class NativeCameraModel: NSObject, ObservableObject {
             self.aspect = aspect
             // A single Live Photo frame is the sensor's 4:3; cropping the movie as well is a
             // different edit, so choosing another shape turns Live Photos off.
-            if aspect != .ratio4x3 { self.livePhotoEnabled = false }
+            if aspect != .ratio4x3 { self.setLivePhotoUIEnabled(false) }
         }
     }
 
@@ -336,19 +336,37 @@ final class NativeCameraModel: NSObject, ObservableObject {
             self.renderer.look = look
             // The look is baked into the still's pixels; the Live Photo movie has no look, so
             // choosing one turns Live Photos off to keep the pair consistent.
-            if look != .original { self.livePhotoEnabled = false }
+            if look != .original { self.setLivePhotoUIEnabled(false) }
         }
     }
 
     func toggleLivePhoto() {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.livePhotoSupported else { return }
-            self.livePhotoEnabled.toggle()
+            self.setLivePhotoUIEnabled(!self.livePhotoEnabled)
             if self.livePhotoEnabled {
                 self.look = .original
                 self.renderer.look = .original
                 self.aspect = .ratio4x3
             }
+        }
+    }
+
+    /// Keeps the UI flag and `AVCapturePhotoOutput.isLivePhotoCaptureEnabled` in sync. The
+    /// output property is only ever read or written on `sessionQueue`.
+    private func setLivePhotoUIEnabled(_ enabled: Bool) {
+        livePhotoEnabled = enabled
+        sessionQueue.async { [weak self] in
+            guard let self, self.configured else { return }
+            self.setOutputLivePhotoEnabled(enabled)
+        }
+    }
+
+    /// Must run on `sessionQueue`.
+    private func setOutputLivePhotoEnabled(_ enabled: Bool) {
+        let supported = photoOutput.isLivePhotoCaptureSupported
+        if photoOutput.isLivePhotoCaptureEnabled != (enabled && supported) {
+            photoOutput.isLivePhotoCaptureEnabled = enabled && supported
         }
     }
 
@@ -370,6 +388,7 @@ final class NativeCameraModel: NSObject, ObservableObject {
 
     func switchCamera() {
         guard !isProcessing else { return }
+        let wantsLive = livePhotoEnabled
         sessionQueue.async { [weak self] in
             guard let self else { return }
             let target: AVCaptureDevice.Position = self.currentPosition == .back ? .front : .back
@@ -382,18 +401,27 @@ final class NativeCameraModel: NSObject, ObservableObject {
                 self.videoInput = input
                 self.currentPosition = target
                 self.session.commitConfiguration()
+                // Re-applying per-camera constraints and Live Photo enablement after the
+                // configuration change (which can reset isLivePhotoCaptureEnabled to NO).
+                self.limitPhotoDimensions()
                 self.orientPreview()
+                self.setOutputLivePhotoEnabled(wantsLive)
+                let liveNow = self.photoOutput.isLivePhotoCaptureEnabled
+                let liveSupported = self.photoOutput.isLivePhotoCaptureSupported
                 let flashAvailable = device.hasFlash
                 self.setBias(0, on: device)
                 DispatchQueue.main.async {
                     self.cameraPosition = target
                     self.hasFlash = flashAvailable
                     self.exposureBias = 0
+                    self.livePhotoSupported = liveSupported
+                    if !liveNow { self.livePhotoEnabled = false }
                     if !flashAvailable { self.flashMode = .off }
                 }
             } else {
                 if let old = self.videoInput { self.session.addInput(old) }
                 self.session.commitConfiguration()
+                self.setOutputLivePhotoEnabled(wantsLive)
             }
         }
     }
@@ -410,17 +438,9 @@ final class NativeCameraModel: NSObject, ObservableObject {
         guard !isProcessing else { return }
         let timestamp = Date()
         let wantsLive = livePhotoEnabled && livePhotoSupported
-        var liveDirectory: URL?
-        var movieURL: URL?
-        if wantsLive, let directory = try? TemporaryFiles.newDirectory() {
-            liveDirectory = directory
-            movieURL = directory.appendingPathComponent("live.mov")
-        }
-        let isLive = movieURL != nil
-        pendingLive = isLive ? PendingLive(timestamp: timestamp, directory: liveDirectory!) : nil
 
         isProcessing = true
-        statusText = isLive ? "正在拍摄实况…" : "正在拍摄…"
+        statusText = wantsLive ? "正在拍摄实况…" : "正在拍摄…"
         errorText = nil
 
         sessionQueue.async { [weak self] in
@@ -434,17 +454,77 @@ final class NativeCameraModel: NSObject, ObservableObject {
                 }
                 return
             }
-            let format: [String: Any] = self.photoOutput.availablePhotoCodecTypes.contains(.hevc)
-                ? [AVVideoCodecKey: AVVideoCodecType.hevc]
-                : [AVVideoCodecKey: AVVideoCodecType.jpeg]
-            let settings = AVCapturePhotoSettings(format: format)
-            if let movieURL {
-                settings.livePhotoMovieFileURL = movieURL
+
+            // Decide and apply Live Photo state on sessionQueue in the exact same block that
+            // calls capturePhoto(with:). AVCapturePhotoSettings throws an Obj-C exception if
+            // livePhotoMovieFileURL is non-nil while isLivePhotoCaptureEnabled is NO.
+            var useLive = false
+            if wantsLive {
+                self.setOutputLivePhotoEnabled(true)
+                useLive = self.photoOutput.isLivePhotoCaptureEnabled
+            } else {
+                self.setOutputLivePhotoEnabled(false)
             }
-            settings.photoQualityPrioritization = .quality
-            settings.flashMode = device.hasFlash ? self.flashMode : .off
+
+            var directory: URL?
+            var movieURL: URL?
+            if useLive, let newDirectory = try? TemporaryFiles.newDirectory() {
+                let candidate = newDirectory.appendingPathComponent("live.mov")
+                // Only attach the movie URL once both output-level flag and URL are final.
+                let candidateSettings = self.makePhotoSettings(device: device, movieURL: candidate)
+                guard self.photoOutput.isLivePhotoCaptureEnabled else {
+                    try? FileManager.default.removeItem(at: newDirectory)
+                    DispatchQueue.main.async {
+                        self.finishCaptureWithoutLiveOnMain(timestamp: timestamp, reason: "实况暂不可用，已改拍静态照片。")
+                    }
+                    self.photoOutput.capturePhoto(with: self.makePhotoSettings(device: device, movieURL: nil), delegate: self)
+                    return
+                }
+                directory = newDirectory
+                movieURL = candidate
+                let settings = candidateSettings
+                let pending = PendingLive(timestamp: timestamp, directory: newDirectory)
+                DispatchQueue.main.async {
+                    self.pendingLive = pending
+                }
+                self.photoOutput.capturePhoto(with: settings, delegate: self)
+                return
+            }
+
+            self.setOutputLivePhotoEnabled(false)
+            let settings = self.makePhotoSettings(device: device, movieURL: nil)
+            DispatchQueue.main.async {
+                self.pendingLive = nil
+            }
             self.photoOutput.capturePhoto(with: settings, delegate: self)
+            if wantsLive {
+                let fallbackReason = "实况暂不可用，已改拍静态照片。"
+                DispatchQueue.main.async {
+                    self.statusText = "正在拍摄…（\(fallbackReason)）"
+                }
+            }
         }
+    }
+
+    /// Called only on sessionQueue.
+    private func makePhotoSettings(device: AVCaptureDevice, movieURL: URL?) -> AVCapturePhotoSettings {
+        let format: [String: Any] = photoOutput.availablePhotoCodecTypes.contains(.hevc)
+            ? [AVVideoCodecKey: AVVideoCodecType.hevc]
+            : [AVVideoCodecKey: AVVideoCodecType.jpeg]
+        let settings = AVCapturePhotoSettings(format: format)
+        // Final safety invariant enforced immediately before capturePhoto is invoked.
+        if let movieURL, photoOutput.isLivePhotoCaptureEnabled, photoOutput.isLivePhotoCaptureSupported {
+            settings.livePhotoMovieFileURL = movieURL
+        }
+        settings.photoQualityPrioritization = .quality
+        settings.flashMode = device.hasFlash ? flashMode : .off
+        return settings
+    }
+
+    private func finishCaptureWithoutLiveOnMain(timestamp: Date, reason: String) {
+        pendingLive = nil
+        statusText = "正在拍摄…"
+        errorText = reason
     }
 
     private func clearPendingLive() {
