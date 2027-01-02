@@ -112,14 +112,17 @@ final class CameraPreviewRenderer: NSObject, AVCaptureVideoDataOutputSampleBuffe
         guard now - lastRender >= 1.0 / 30.0 else { return }
         lastRender = now
 
-        let image = CIImage(cvPixelBuffer: buffer)
+        var image = CIImage(cvPixelBuffer: buffer)
+        if image.extent.width > image.extent.height {
+            image = image.oriented(forExifOrientation: Int32(CGImagePropertyOrientation.right.rawValue))
+        }
         let extent = image.extent
         guard extent.width > 0, extent.height > 0 else { return }
         let scale = min(1, 900 / max(extent.width, extent.height))
         let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let filtered = look.apply(to: scaled).cropped(to: scaled.extent)
         guard let cgImage = context.createCGImage(filtered, from: scaled.extent) else { return }
-        let rendered = UIImage(cgImage: cgImage)
+        let rendered = UIImage(cgImage: cgImage, scale: 2, orientation: .up)
         DispatchQueue.main.async { [weak self] in
             self?.previewView?.image = rendered
         }
@@ -172,6 +175,13 @@ final class NativeCameraModel: NSObject, ObservableObject {
         get { renderer.previewView }
         set { renderer.previewView = newValue }
     }
+
+
+    func clearTransientStatus() {
+        statusText = nil
+        errorText = nil
+    }
+
 
     // MARK: Lifecycle
 
@@ -778,24 +788,49 @@ struct NativeCameraView: View {
     @StateObject private var model = NativeCameraModel()
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            if model.authorization == .authorized {
-                CameraPreviewView(model: model)
-                    .aspectRatio(model.aspect.portraitRatio, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-            } else {
-                permissionPlaceholder
-            }
+        // GeometryReader's proposal already excludes the status bar and home indicator.
+        // Every region has an explicit frame so neither the preview image nor any row can
+        // push controls off screen or overlap the Dynamic Island.
+        GeometryReader { geo in
+            let topHeight: CGFloat = 50
+            let controlsHeight: CGFloat = 230
+            let slotHeight = max(120, geo.size.height - topHeight - controlsHeight - 16)
+            let maxFrameWidth = max(120, geo.size.width - 24)
+            let ratio = model.aspect.portraitRatio
+            let frameHeight = min(slotHeight, maxFrameWidth / ratio)
+            let frameWidth = frameHeight * ratio
 
             VStack(spacing: 0) {
                 topBar
-                Spacer(minLength: 0)
+                    .frame(height: topHeight)
+                    .padding(.horizontal, 14)
+
+                Color.black
+                    .frame(width: frameWidth, height: frameHeight)
+                    .overlay {
+                        if model.authorization == .authorized {
+                            CameraPreviewView(model: model)
+                        } else {
+                            permissionCard
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        statusBanner
+                            .padding(.top, 10)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    }
+                    .frame(width: maxFrameWidth, height: slotHeight)
+
                 bottomControls
+                    .frame(height: controlsHeight)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -829,12 +864,12 @@ struct NativeCameraView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.38), in: Circle())
+                    .frame(width: 40, height: 40)
+                    .background(Color.white.opacity(0.16), in: Circle())
             }
             .accessibilityLabel("关闭")
 
-            Spacer()
+            Spacer(minLength: 0)
 
             VStack(spacing: 2) {
                 Text("相机")
@@ -842,10 +877,10 @@ struct NativeCameraView: View {
                     .foregroundStyle(.white)
                 Text("拍完自动写入苹果摄影风格")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.white.opacity(0.7))
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button {
                 model.cycleFlashMode()
@@ -854,163 +889,161 @@ struct NativeCameraView: View {
                     Image(systemName: flashSymbol)
                         .font(.system(size: 14, weight: .semibold))
                     Text(flashLabel)
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: 8))
                 }
                 .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(.black.opacity(0.38), in: Circle())
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.16), in: Circle())
             }
-            .opacity(model.hasFlash ? 1 : 0.35)
+            .opacity(model.hasFlash ? 1 : 0.4)
             .disabled(!model.hasFlash)
             .accessibilityLabel("闪光灯")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-    }
-
-    private var bottomControls: some View {
-        VStack(spacing: 10) {
-            statusOverlay
-                .padding(.horizontal, 24)
-            if model.authorization == .authorized {
-                // A horizontal ScrollView left unconstrained grows to fill the whole
-                // vertical space offered to the stack and pushes the rest off screen.
-                lookStrip
-                    .frame(height: 36)
-                ratioAndLiveRow
-                exposureRow
-                bottomBar
-            }
-        }
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.78)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-        )
     }
 
     @ViewBuilder
-    private var statusOverlay: some View {
-        if model.isProcessing {
-            HStack(spacing: 8) {
-                ProgressView()
-                    .tint(.white)
-                Text(model.statusText ?? "正在处理…")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(.black.opacity(0.58), in: Capsule())
-        } else if let error = model.errorText {
-            VStack(spacing: 6) {
-                if let status = model.statusText {
-                    Text(status)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.white)
-                }
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.yellow)
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.92))
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        } else if let status = model.statusText {
+    private var statusBanner: some View {
+        if model.isProcessing || model.statusText != nil || model.errorText != nil {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text(status)
-                    .font(.footnote.weight(.medium))
+                if !model.isProcessing {
+                    Image(systemName: model.errorText == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(model.errorText == nil ? Color.green : Color.yellow)
+                }
+                Text(model.errorText ?? model.statusText ?? "正在处理…")
+                    .font(.caption2)
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                if !model.isProcessing {
+                    Button {
+                        model.clearTransientStatus()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(.black.opacity(0.58), in: Capsule())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.65), in: Capsule())
         }
     }
 
-    private var lookStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(CameraLook.allCases) { look in
-                    Button {
-                        model.select(look: look)
-                    } label: {
-                        Text(look.title)
-                            .font(.footnote.weight(model.look == look ? .bold : .medium))
-                            .foregroundStyle(model.look == look ? Color.black : Color.white.opacity(0.9))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(
-                                Capsule().fill(model.look == look ? Color.white : Color.black.opacity(0.42))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.livePhotoEnabled)
-                    .opacity(model.livePhotoEnabled ? 0.45 : 1)
-                }
+    @ViewBuilder
+    private var permissionCard: some View {
+        switch model.authorization {
+        case .notDetermined:
+            VStack(spacing: 10) {
+                ProgressView().tint(.white)
+                Text("正在请求相机权限…")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.8))
             }
-            .padding(.horizontal, 16)
+        case .authorized:
+            EmptyView()
+        default:
+            VStack(spacing: 12) {
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.white.opacity(0.75))
+                Text("需要相机权限")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                Button("去设置开启相机") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+            }
         }
+    }
+
+    private var bottomControls: some View {
+        VStack(spacing: 8) {
+            lookStrip
+                .frame(height: 32)
+            ratioAndLiveRow
+                .frame(height: 32)
+            exposureRow
+                .frame(height: 30)
+            bottomBar
+                .frame(height: 84)
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 6)
+        .frame(height: 230)
+        .background(Color.black)
+    }
+
+    // All six looks in one plain HStack: no horizontal ScrollView to expand or offset.
+    private var lookStrip: some View {
+        HStack(spacing: 5) {
+            ForEach(CameraLook.allCases) { look in
+                Button {
+                    model.select(look: look)
+                } label: {
+                    Text(look.title)
+                        .font(.caption.weight(model.look == look ? .bold : .medium))
+                        .foregroundStyle(model.look == look ? Color.black : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .background(
+                            Capsule().fill(model.look == look ? Color.white : Color.white.opacity(0.16))
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(model.livePhotoEnabled)
+                .opacity(model.livePhotoEnabled ? 0.4 : 1)
+            }
+        }
+        .padding(.horizontal, 12)
     }
 
     private var ratioAndLiveRow: some View {
-        HStack {
-            HStack(spacing: 6) {
-                ForEach(CaptureAspect.allCases) { aspect in
-                    Button {
-                        model.select(aspect: aspect)
-                    } label: {
-                        Text(aspect.title)
-                            .font(.caption.weight(model.aspect == aspect ? .bold : .medium))
-                            .foregroundStyle(model.aspect == aspect ? Color.black : Color.white.opacity(0.9))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule().fill(model.aspect == aspect ? Color.white : Color.black.opacity(0.42))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.livePhotoEnabled)
-                    .opacity(model.livePhotoEnabled ? 0.45 : 1)
-                }
-            }
-
-            Spacer()
-
-            if model.livePhotoSupported {
+        HStack(spacing: 6) {
+            ForEach(CaptureAspect.allCases) { aspect in
                 Button {
-                    model.toggleLivePhoto()
+                    model.select(aspect: aspect)
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "livephoto")
-                            .font(.system(size: 13, weight: .bold))
-                        Text(model.livePhotoEnabled ? "实况开" : "实况关")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(model.livePhotoEnabled ? Color.black : Color.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule().fill(model.livePhotoEnabled ? Color.yellow : Color.black.opacity(0.42))
-                    )
+                    Text(aspect.title)
+                        .font(.caption.weight(model.aspect == aspect ? .bold : .medium))
+                        .foregroundStyle(model.aspect == aspect ? Color.black : Color.white)
+                        .frame(width: 52, height: 30)
+                        .background(
+                            Capsule().fill(model.aspect == aspect ? Color.white : Color.white.opacity(0.16))
+                        )
                 }
                 .buttonStyle(.plain)
             }
+
+            Spacer(minLength: 0)
+
+            Button {
+                model.toggleLivePhoto()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "livephoto")
+                        .font(.system(size: 12, weight: .bold))
+                    Text(model.livePhotoEnabled ? "实况开" : "实况关")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(model.livePhotoEnabled ? Color.black : Color.white)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(
+                    Capsule().fill(model.livePhotoEnabled ? Color.yellow : Color.white.opacity(0.16))
+                )
+            }
+            .buttonStyle(.plain)
+            .opacity(model.livePhotoSupported ? 1 : 0.4)
+            .disabled(!model.livePhotoSupported)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
     }
 
     private var exposureRow: some View {
@@ -1028,111 +1061,71 @@ struct NativeCameraView: View {
                 .foregroundStyle(.white.opacity(0.85))
                 .frame(width: 54, alignment: .trailing)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 14)
     }
 
     private var bottomBar: some View {
         HStack {
-            Button {
-                openPhotosApp()
-            } label: {
-                Group {
-                    if let thumbnail = model.lastThumbnail {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Image(systemName: "photo")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                }
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(.white.opacity(0.35), lineWidth: 1)
+            Group {
+                if let thumbnail = model.lastThumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.white.opacity(0.12))
                 }
             }
-            .disabled(model.lastThumbnail == nil)
-            .accessibilityLabel("在照片中查看")
+            .frame(width: 46, height: 46)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.white.opacity(0.25), lineWidth: 1)
+            }
+            .onTapGesture {
+                openPhotosApp()
+            }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button {
                 model.capturePhoto()
             } label: {
                 ZStack {
                     Circle()
-                        .stroke(.white.opacity(0.9), lineWidth: 4)
-                        .frame(width: 76, height: 76)
+                        .stroke(.white, lineWidth: 4)
+                        .frame(width: 72, height: 72)
                     Circle()
-                        .fill(.white)
-                        .frame(width: 62, height: 62)
+                        .fill(Color.white)
+                        .frame(width: 58, height: 58)
                     if model.isProcessing {
                         ProgressView()
                             .tint(.black)
                     }
                 }
+                .frame(width: 76, height: 76)
             }
-            .disabled(model.isProcessing || !model.isRunning)
-            .opacity(model.isRunning ? 1 : 0.55)
+            .disabled(model.isProcessing)
             .accessibilityLabel("拍照")
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button {
                 model.switchCamera()
             } label: {
                 Image(systemName: "arrow.triangle.2.circlepath.camera")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .background(.black.opacity(0.38), in: Circle())
+                    .frame(width: 46, height: 46)
+                    .background(Color.white.opacity(0.16), in: Circle())
             }
             .disabled(model.isProcessing)
             .accessibilityLabel("切换前后置摄像头")
         }
         .padding(.horizontal, 28)
-        .padding(.top, 4)
-    }
-
-    @ViewBuilder
-    private var permissionPlaceholder: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "camera.fill")
-                .font(.system(size: 34))
-                .foregroundStyle(.white.opacity(0.8))
-            switch model.authorization {
-            case .notDetermined:
-                ProgressView()
-                    .tint(.white)
-                Text("正在请求相机权限…")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
-            case .denied, .restricted:
-                Text("需要相机权限")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Text("请允许 Palettify 使用相机，才能用相机拍摄并写入摄影风格。")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.72))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-                Button("去设置开启相机") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-            case .authorized:
-                EmptyView()
-            @unknown default:
-                EmptyView()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black)
     }
 
     private func openPhotosApp() {
@@ -1141,23 +1134,52 @@ struct NativeCameraView: View {
     }
 }
 
+/// Plain UIView container holding the UIImageView with Auto Layout. Unlike exposing a
+/// UIImageView directly to SwiftUI, its intrinsicContentSize never becomes the image's
+/// pixel dimensions (which were pushing the whole camera layout off screen).
+final class CameraPreviewContainerView: UIView {
+    let imageView = UIImageView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        clipsToBounds = true
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageView)
+        NSLayoutConstraint.activate([
+            imageView.topAnchor.constraint(equalTo: topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+    }
+}
+
 private struct CameraPreviewView: UIViewRepresentable {
     let model: NativeCameraModel
 
-    func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView()
-        view.backgroundColor = .black
-        view.contentMode = .scaleAspectFill
-        view.clipsToBounds = true
-        model.previewView = view
-        return view
+    func makeUIView(context: Context) -> CameraPreviewContainerView {
+        let container = CameraPreviewContainerView()
+        model.previewView = container.imageView
+        return container
     }
 
-    func updateUIView(_ uiView: UIImageView, context: Context) {
+    func updateUIView(_ container: CameraPreviewContainerView, context: Context) {
         let mirrored = model.cameraPosition == .front
-        let isMirrored = uiView.transform.a < 0
+        let isMirrored = container.imageView.transform.a < 0
         if mirrored != isMirrored {
-            uiView.transform = mirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+            container.imageView.transform = mirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         }
     }
 }
