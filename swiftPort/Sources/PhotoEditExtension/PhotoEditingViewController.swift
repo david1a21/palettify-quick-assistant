@@ -132,7 +132,7 @@ final class PhotoEditingViewController: UIViewController, PHContentEditingContro
 
     // MARK: - Orientation
 
-    private static func ciOrientation(fromExif rawValue: Int) -> CGImagePropertyOrientation {
+    private static func ciOrientation(fromExif rawValue: Int32) -> CGImagePropertyOrientation {
         // PHContentEditingInput.fullSizeImageOrientation is an EXIF orientation integer (1...8).
         return CGImagePropertyOrientation(rawValue: UInt32(rawValue)) ?? .up
     }
