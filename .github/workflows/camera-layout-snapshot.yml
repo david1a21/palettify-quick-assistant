@@ -12,25 +12,39 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: camera-layout-check
-      - name: Build tiny layout demo
-        working-directory: layout-demo
+      - name: Compile demo app with swiftc
         run: |
-          xcodegen generate
-          xcodebuild -project LayoutDemo.xcodeproj -scheme LayoutDemo -sdk iphonesimulator -configuration Debug -derivedDataPath "$RUNNER_TEMP/Demo" CODE_SIGNING_ALLOWED=NO build
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          APP="$RUNNER_TEMP/LayoutDemo.app"
+          mkdir -p "$APP"
+          xcrun swiftc -parse-as-library -sdk "$SDK" -target x86_64-apple-ios17.0-simulator layout-demo/Sources/Demo.swift -o "$APP/LayoutDemo"
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>LayoutDemo</string>
+          <key>CFBundleIdentifier</key><string>com.example.layoutdemo</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>UILaunchScreen</key><dict/></dict></plist>
+          PLIST
+          codesign --force --sign - "$APP"
       - name: Screenshot three iPhone sizes
         run: |
-          set -e
-          APP="$RUNNER_TEMP/Demo/Build/Products/Debug-iphonesimulator/LayoutDemo.app"
+          set -euo pipefail
+          APP="$RUNNER_TEMP/LayoutDemo.app"
           mkdir -p "$RUNNER_TEMP/snaps"
-          for DT in "iPhone X" "iPhone 15" "iPhone SE (3rd generation)"; do
-            SAFE=$(echo "$DT" | tr ' ()' '___')
-            UDID=$(xcrun simctl create "Snap-$SAFE" "$DT")
+          for DT in com.apple.CoreSimulator.SimDeviceType.iPhone-X com.apple.CoreSimulator.SimDeviceType.iPhone-15 com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; do
+            UDID=$(xcrun simctl create "Snap-$DT" "$DT")
             xcrun simctl boot "$UDID"
             xcrun simctl bootstatus "$UDID" -b
             xcrun simctl install "$UDID" "$APP"
-            xcrun simctl launch "$UDID" com.example.layoutdemo 2>/dev/null || xcrun simctl launch "$UDID" com.example.layoutdemo
+            xcrun simctl launch "$UDID" com.example.layoutdemo
             sleep 4
-            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/snaps/layout-$SAFE.png"
+            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/snaps/layout-$DT.png"
             xcrun simctl shutdown "$UDID"
             xcrun simctl delete "$UDID"
           done
