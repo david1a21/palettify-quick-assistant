@@ -57,7 +57,7 @@ final class PhotoEditingViewController: UIViewController, PHContentEditingContro
         if let fullURL = contentEditingInput.fullSizeImageURL,
            let fullImage = CIImage(contentsOf: fullURL) {
             let orientation = Self.ciOrientation(
-                from: contentEditingInput.fullSizeImageOrientation
+                fromExif: contentEditingInput.fullSizeImageOrientation
             )
             fullResolutionImage = fullImage.oriented(orientation)
         }
@@ -132,19 +132,8 @@ final class PhotoEditingViewController: UIViewController, PHContentEditingContro
 
     // MARK: - Orientation
 
-    private static func ciOrientation(
-        from uiOrientation: UIImage.Orientation
-    ) -> CGImagePropertyOrientation {
-        switch uiOrientation {
-        case .up: return .up
-        case .upMirrored: return .upMirrored
-        case .down: return .down
-        case .downMirrored: return .downMirrored
-        case .left: return .left
-        case .leftMirrored: return .leftMirrored
-        case .right: return .right
-        case .rightMirrored: return .rightMirrored
-        @unknown default: return .up
-        }
+    private static func ciOrientation(fromExif rawValue: Int) -> CGImagePropertyOrientation {
+        // PHContentEditingInput.fullSizeImageOrientation is an EXIF orientation integer (1...8).
+        return CGImagePropertyOrientation(rawValue: UInt32(rawValue)) ?? .up
     }
 }
