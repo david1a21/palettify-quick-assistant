@@ -303,6 +303,38 @@ final class NativeCameraModel: NSObject, ObservableObject {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
     }
 
+    /// Tap-to-focus and tap-to-meter. imagePoint is normalized (0...1) in the upright,
+    /// unmirrored portrait preview image.
+    func focusAndExpose(atImagePoint imagePoint: CGPoint) {
+        let u = min(max(imagePoint.x, 0), 1)
+        let v = min(max(imagePoint.y, 0), 1)
+        let devicePoint = CGPoint(x: v, y: 1 - u)
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.videoInput?.device else { return }
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusPointOfInterestSupported {
+                    device.focusPointOfInterest = devicePoint
+                }
+                if device.isFocusModeSupported(.autoFocus) {
+                    device.focusMode = .autoFocus
+                } else if device.isFocusModeSupported(.continuousAutoFocus) {
+                    device.focusMode = .continuousAutoFocus
+                }
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = devicePoint
+                }
+                if device.isExposureModeSupported(.autoExpose) {
+                    device.exposureMode = .autoExpose
+                } else if device.isExposureModeSupported(.continuousAutoExposure) {
+                    device.exposureMode = .continuousAutoExposure
+                }
+                device.unlockForConfiguration()
+            } catch {
+                // Keep existing focus/exposure settings when configuration cannot be locked.
+            }
+        }
+    }
     // MARK: Controls
 
     func cycleFlashMode() {
@@ -1228,6 +1260,9 @@ struct NativeCameraView: View {
 /// pixel dimensions (which were pushing the whole camera layout off screen).
 final class CameraPreviewContainerView: UIView {
     let imageView = UIImageView()
+    weak var model: NativeCameraModel?
+    private let focusRing = UIView()
+    private var hideFocusWorkItem: DispatchWorkItem?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1235,6 +1270,7 @@ final class CameraPreviewContainerView: UIView {
         clipsToBounds = true
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
+        imageView.isUserInteractionEnabled = false
         imageView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(imageView)
         NSLayoutConstraint.activate([
@@ -1243,6 +1279,17 @@ final class CameraPreviewContainerView: UIView {
             imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
             imageView.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+
+        focusRing.isUserInteractionEnabled = false
+        focusRing.layer.borderColor = UIColor.systemYellow.cgColor
+        focusRing.layer.borderWidth = 1.8
+        focusRing.layer.cornerRadius = 6
+        focusRing.bounds = CGRect(x: 0, y: 0, width: 74, height: 74)
+        focusRing.isHidden = true
+        addSubview(focusRing)
+
+        isUserInteractionEnabled = true
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleFocusTap(_:))))
     }
 
     @available(*, unavailable)
@@ -1253,6 +1300,38 @@ final class CameraPreviewContainerView: UIView {
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
     }
+
+    @objc private func handleFocusTap(_ gesture: UITapGestureRecognizer) {
+        guard imageView.image != nil else { return }
+        let location = gesture.location(in: self)
+        let inImage = imageView.convert(location, from: self)
+        let u = min(max(inImage.x / max(imageView.bounds.width, 1), 0), 1)
+        let v = min(max(inImage.y / max(imageView.bounds.height, 1), 0), 1)
+        model?.focusAndExpose(atImagePoint: CGPoint(x: u, y: v))
+        showFocusIndicator(at: location)
+    }
+
+    private func showFocusIndicator(at point: CGPoint) {
+        hideFocusWorkItem?.cancel()
+        focusRing.center = point
+        focusRing.alpha = 1
+        focusRing.isHidden = false
+        focusRing.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
+        UIView.animate(withDuration: 0.2) {
+            self.focusRing.transform = .identity
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            UIView.animate(withDuration: 0.25, animations: {
+                self.focusRing.alpha = 0
+            }, completion: { _ in
+                self.focusRing.isHidden = true
+            })
+        }
+        hideFocusWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8, execute: work)
+    }
 }
 
 private struct CameraPreviewView: UIViewRepresentable {
@@ -1260,11 +1339,13 @@ private struct CameraPreviewView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> CameraPreviewContainerView {
         let container = CameraPreviewContainerView()
+        container.model = model
         model.previewView = container.imageView
         return container
     }
 
     func updateUIView(_ container: CameraPreviewContainerView, context: Context) {
+        container.model = model
         let mirrored = model.cameraPosition == .front
         let isMirrored = container.imageView.transform.a < 0
         if mirrored != isMirrored {
