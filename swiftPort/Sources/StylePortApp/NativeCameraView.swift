@@ -781,27 +781,19 @@ struct NativeCameraView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // One vertical stack that stays inside the safe area: title bar, the framed
-            // viewfinder, then the controls. Nothing here is greedy, so the shutter can
-            // never be pushed off the bottom of a small screen.
+            if model.authorization == .authorized {
+                CameraPreviewView(model: model)
+                    .aspectRatio(model.aspect.portraitRatio, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
+            } else {
+                permissionPlaceholder
+            }
+
             VStack(spacing: 0) {
                 topBar
-                    .padding(.top, 6)
-
-                if model.authorization == .authorized {
-                    CameraPreviewView(model: model)
-                        .aspectRatio(model.aspect.portraitRatio, contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 10)
-                } else {
-                    permissionPlaceholder
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-
+                Spacer(minLength: 0)
                 bottomControls
-                    .layoutPriority(1)
             }
         }
         .preferredColorScheme(.dark)
@@ -877,19 +869,29 @@ struct NativeCameraView: View {
     }
 
     private var bottomControls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             statusOverlay
                 .padding(.horizontal, 24)
             if model.authorization == .authorized {
+                // A horizontal ScrollView left unconstrained grows to fill the whole
+                // vertical space offered to the stack and pushes the rest off screen.
                 lookStrip
-                    .frame(height: 34)
+                    .frame(height: 36)
                 ratioAndLiveRow
                 exposureRow
                 bottomBar
             }
         }
-        .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .background(
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.78)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
     }
 
     @ViewBuilder
