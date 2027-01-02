@@ -103,7 +103,7 @@ final class CameraPreviewRenderer: NSObject, AVCaptureVideoDataOutputSampleBuffe
     private var lastRender: CFTimeInterval = 0
 
     func captureOutput(
-        _ output: AVCaptureVideoDataOutput,
+        _ output: AVCaptureOutput,
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
@@ -427,11 +427,9 @@ final class NativeCameraModel: NSObject, ObservableObject {
             let format: [String: Any] = self.photoOutput.availablePhotoCodecTypes.contains(.hevc)
                 ? [AVVideoCodecKey: AVVideoCodecType.hevc]
                 : [AVVideoCodecKey: AVVideoCodecType.jpeg]
-            let settings: AVCapturePhotoSettings
+            let settings = AVCapturePhotoSettings(format: format)
             if let movieURL {
-                settings = AVCapturePhotoSettings(format: format, livePhotoMovieFileURL: movieURL)
-            } else {
-                settings = AVCapturePhotoSettings(format: format)
+                settings.livePhotoMovieFileURL = movieURL
             }
             settings.photoQualityPrioritization = .quality
             settings.flashMode = device.hasFlash ? self.flashMode : .off
