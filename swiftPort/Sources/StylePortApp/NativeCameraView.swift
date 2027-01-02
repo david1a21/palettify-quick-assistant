@@ -821,6 +821,21 @@ extension NativeCameraModel: AVCapturePhotoCaptureDelegate {
         }
     }
 
+    /// iOS checks `respondsToSelector:` against this exact Objective-C selector before
+    /// allowing a non-nil `livePhotoMovieFileURL`; the Swift-inferred `photoOutput:` selector
+    /// below is NOT accepted by that preflight check, so pin this one explicitly.
+    @objc(captureOutput:didFinishProcessingLivePhotoToMovieFileAtURL:duration:photoDisplayTime:resolvedSettings:error:)
+    func captureOutput(
+        _ output: AVCapturePhotoOutput,
+        didFinishProcessingLivePhotoToMovieFileAtURL fileURL: URL,
+        duration: CMTime,
+        photoDisplayTime: CMTime,
+        resolvedSettings: AVCaptureResolvedPhotoSettings,
+        error: Error?
+    ) {
+        handleLivePhotoMovie(fileURL, error: error)
+    }
+
     func photoOutput(
         _ output: AVCapturePhotoOutput,
         didFinishProcessingLivePhotoToMovieFileAt fileURL: URL,
@@ -828,6 +843,10 @@ extension NativeCameraModel: AVCapturePhotoCaptureDelegate {
         photoDimensions: CMVideoDimensions,
         error: Error?
     ) {
+        handleLivePhotoMovie(fileURL, error: error)
+    }
+
+    private func handleLivePhotoMovie(_ fileURL: URL, error: Error?) {
         let message = error?.localizedDescription
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
