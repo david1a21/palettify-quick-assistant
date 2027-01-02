@@ -1,14 +1,18 @@
 import CoreImage
 import Photos
 import PhotosUI
+import StylePortCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct NativeIrisEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var sourceImage: UIImage?
+    /// PhotosPicker 给出的原始文件数据，仅用于在导出 HEIC 时携带原 EXIF。
+    @State private var sourceData: Data?
     @State private var previewOriginal: UIImage?
     @State private var previewImage: UIImage?
     @State private var thumbnails: [NativeIrisFilter: UIImage] = [:]
@@ -434,6 +438,7 @@ struct NativeIrisEditorView: View {
             resetAll()
             comparing = false
             sourceImage = image
+            sourceData = data
 
             let originalPreview = await Task.detached(priority: .userInitiated) {
                 NativeIrisRenderer.render(
@@ -507,17 +512,24 @@ struct NativeIrisEditorView: View {
 
         let selectedFilter = filter
         let currentSettings = settings
+        let originalData = sourceData
+        let analyzePhoto = AppSettings.analyzePhoto
+        let addTexture = AppSettings.texture
+        let detectPeople = AppSettings.detectPeople
 
-        let jpegData = await Task.detached(priority: .userInitiated) {
-            NativeIrisRenderer.jpegData(
+        let encoded = await Task.detached(priority: .userInitiated) {
+            IrisHEICExporter.export(
                 source,
                 filter: selectedFilter,
                 settings: currentSettings,
-                compressionQuality: 0.95
+                originalData: originalData,
+                analyzePhoto: analyzePhoto,
+                addTexture: addTexture,
+                detectPeople: detectPeople
             )
         }.value
 
-        guard let jpegData else {
+        guard let encoded else {
             toast = "图片处理失败，请换一张试试"
             return
         }
@@ -525,7 +537,7 @@ struct NativeIrisEditorView: View {
         do {
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
             guard status == .authorized || status == .limited else {
-                let url = try writeTemporaryFile(jpegData)
+                let url = try writeTemporaryFile(encoded.data, fileExtension: encoded.fileExtension)
                 toast = "没有相册权限，已打开系统分享"
                 IrisSystemPresenter.share([url])
                 return
@@ -534,15 +546,17 @@ struct NativeIrisEditorView: View {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
                 let options = PHAssetResourceCreationOptions()
-                options.originalFilename = "Iris-Native-\(Int(Date().timeIntervalSince1970)).jpg"
-                request.addResource(with: .photo, data: jpegData, options: options)
+                let stamp = Int(Date().timeIntervalSince1970)
+                options.originalFilename = "Iris-Styled-\(stamp).\(encoded.fileExtension.uppercased())"
+                options.uniformTypeIdentifier = encoded.typeIdentifier
+                request.addResource(with: .photo, data: encoded.data, options: options)
             }
 
-            toast = "已保存到相册"
+            toast = encoded.userMessage
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
             do {
-                let url = try writeTemporaryFile(jpegData)
+                let url = try writeTemporaryFile(encoded.data, fileExtension: encoded.fileExtension)
                 toast = "保存相册失败，已打开系统分享"
                 IrisSystemPresenter.share([url])
             } catch {
@@ -551,11 +565,105 @@ struct NativeIrisEditorView: View {
         }
     }
 
-    private func writeTemporaryFile(_ data: Data) throws -> URL {
+    private func writeTemporaryFile(_ data: Data, fileExtension: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-        let url = directory.appendingPathComponent("Iris-Native-\(Int(Date().timeIntervalSince1970)).jpg")
+        let url = directory.appendingPathComponent(
+            "Iris-Styled-\(Int(Date().timeIntervalSince1970)).\(fileExtension)"
+        )
         try data.write(to: url, options: .atomic)
         return url
+    }
+}
+
+/// Iris 调色结果 → 带苹果摄影风格数据的 HEIC。
+///
+/// 调色是像素级重渲染，原 HEIC 的 HDR gain map / 分块结构与新像素不再匹配，因此统一先经
+/// `RasterImport` 构造标准 iPhone 形态 HEIC（约 12MP 上限、内嵌缩略图与 Apple Exif），再以
+/// converted/SDR 实验路径调用 `StylePorter` 写入摄影风格数据，使系统相册有机会将其识别为
+/// 可调节的风格照片。注入失败时回退为普通 HEIC，再回退 JPEG，保证调色结果始终能导出。
+enum IrisHEICExporter {
+    struct Output {
+        let data: Data
+        let fileExtension: String
+        let typeIdentifier: String
+        let injected: Bool
+        let userMessage: String
+    }
+
+    static func export(
+        _ image: UIImage,
+        filter: NativeIrisFilter,
+        settings: NativeIrisSettings,
+        originalData: Data?,
+        analyzePhoto: Bool,
+        addTexture: Bool,
+        detectPeople: Bool
+    ) -> Output? {
+        guard let cgImage = NativeIrisRenderer.render(
+            image,
+            maxDimension: nil,
+            filter: filter,
+            settings: settings
+        )?.cgImage else {
+            return nil
+        }
+
+        do {
+            // source 只用于抽取原始 EXIF（相机/日期/位置），像素以调色后的 cgImage 为准。
+            let baseHEIC = try RasterImport.heic(
+                from: cgImage,
+                captureDate: nil,
+                source: originalData
+            )
+
+            let options = StylePortOptions(
+                analyzePhoto: analyzePhoto,
+                texture: addTexture,
+                sdr: true,
+                converted: true,
+                detectPeople: detectPeople
+            )
+
+            do {
+                let result = try StylePorter().patch(baseHEIC, options: options)
+                let message = result.report.addedTexture
+                    ? "已保存为摄影风格 HEIC（含纹理）"
+                    : "已保存为摄影风格 HEIC"
+                return Output(
+                    data: result.data,
+                    fileExtension: "heic",
+                    typeIdentifier: UTType.heic.identifier,
+                    injected: true,
+                    userMessage: message
+                )
+            } catch {
+                // 风格注入未成功：至少把调色后的标准 HEIC 保存下来，并明确提示。
+                return Output(
+                    data: baseHEIC,
+                    fileExtension: "heic",
+                    typeIdentifier: UTType.heic.identifier,
+                    injected: false,
+                    userMessage: "风格注入未成功，已保存调色 HEIC"
+                )
+            }
+        } catch {
+            // 该设备无法编码 HEIC 时，回退全分辨率 JPEG。
+            guard let jpeg = NativeIrisRenderer.jpegData(
+                image,
+                filter: filter,
+                settings: settings,
+                compressionQuality: 0.95
+            ) else {
+                return nil
+            }
+            return Output(
+                data: jpeg,
+                fileExtension: "jpg",
+                typeIdentifier: UTType.jpeg.identifier,
+                injected: false,
+                userMessage: "已保存为 JPEG（本机 HEIC 编码不可用）"
+            )
+        }
     }
 }
 
